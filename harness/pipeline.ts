@@ -232,10 +232,14 @@ export async function runTask(
   config: PipelineConfig,
   initial: TaskState,
   deps: Deps,
-  /** step：這一關通過後就回傳（狀態仍是 running），不接著跑下一關。同一關的重試不受影響。 */
+  /**
+   * step：一次呼叫最多讓一關開對話。那一關通過後，後面不用開對話就通過的關卡會接著跑完；
+   * 遇到下一個需要開對話的關卡就回傳（狀態仍是 running），留給下一次呼叫。同一關的重試不受影響。
+   */
   options: { step?: boolean } = {},
 ): Promise<TaskState> {
   let state: TaskState = { ...initial, status: "running", stopReason: null };
+  let conversed = false;
   const finish = (status: "done" | "stopped", reason: string | null): TaskState => {
     state = { ...state, status, stopReason: reason };
     deps.saveState(state);
@@ -271,6 +275,11 @@ export async function runTask(
       }
     }
     const skipped = outcome !== null;
+
+    if (outcome === null && options.step === true && conversed) {
+      deps.saveState(state);
+      return state;
+    }
 
     if (outcome === null) {
       session = await deps.runSession({
@@ -329,9 +338,10 @@ export async function runTask(
       state = { ...state, stationIndex: state.stationIndex + 1, status: awaiting ? "awaiting-approval" : "running" };
       deps.saveState(state);
       deps.commit(`[${state.id}] ${station} 通過${skipped ? "（檢查已通過，未開對話）" : ""}`);
-      if (awaiting || (options.step === true && state.pipeline[state.stationIndex] !== undefined)) {
+      if (awaiting) {
         return state;
       }
+      conversed = conversed || !skipped;
       continue;
     }
 
