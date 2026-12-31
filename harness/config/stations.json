@@ -15,7 +15,8 @@
   ],
   "acceptance": [
     "packages/*/acceptance/**",
-    "apps/*/acceptance/**"
+    "apps/*/acceptance/**",
+    "e2e/**"
   ],
   "issueAuthors": [
     "captyup"
@@ -34,7 +35,8 @@
       "spec",
       "writer",
       "cleaner",
-      "strengthener"
+      "strengthener",
+      "qa"
     ]
   },
   "stations": {
@@ -49,12 +51,15 @@
       ],
       "writable": [
         "packages/*/acceptance/**",
-        "apps/*/acceptance/**"
+        "apps/*/acceptance/**",
+        "e2e/**"
       ],
       "except": [],
       "skipIfPassing": false,
       "requiresApproval": true,
-      "mustChange": true
+      "mustChange": true,
+      "conversation": true,
+      "evidence": false
     },
     "writer": {
       "contract": "harness/stations/writer.md",
@@ -64,7 +69,8 @@
         "typecheck",
         "lint",
         "deps",
-        "test"
+        "test",
+        "e2e"
       ],
       "writable": [
         "packages/*/src/**",
@@ -73,7 +79,9 @@
       "except": [],
       "skipIfPassing": false,
       "requiresApproval": false,
-      "mustChange": true
+      "mustChange": true,
+      "conversation": true,
+      "evidence": false
     },
     "cleaner": {
       "contract": "harness/stations/cleaner.md",
@@ -84,7 +92,8 @@
         "lint",
         "deps",
         "complexity",
-        "test"
+        "test",
+        "e2e"
       ],
       "writable": [
         "packages/*/src/**",
@@ -96,7 +105,9 @@
       ],
       "skipIfPassing": true,
       "requiresApproval": false,
-      "mustChange": false
+      "mustChange": false,
+      "conversation": true,
+      "evidence": false
     },
     "strengthener": {
       "contract": "harness/stations/strengthener.md",
@@ -110,7 +121,8 @@
         "test",
         "coverage",
         "crap",
-        "mutation"
+        "mutation",
+        "e2e"
       ],
       "writable": [
         "packages/*/src/**",
@@ -119,7 +131,23 @@
       "except": [],
       "skipIfPassing": true,
       "requiresApproval": false,
-      "mustChange": false
+      "mustChange": false,
+      "conversation": true,
+      "evidence": false
+    },
+    "qa": {
+      "contract": "",
+      "checks": [
+        "ruler",
+        "e2e"
+      ],
+      "writable": [],
+      "except": [],
+      "skipIfPassing": false,
+      "requiresApproval": false,
+      "mustChange": false,
+      "conversation": false,
+      "evidence": true
     }
   }
 }

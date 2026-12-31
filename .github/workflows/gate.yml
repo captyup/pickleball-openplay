@@ -27,6 +27,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: 安裝畫面測試用的瀏覽器
+        run: pnpm exec playwright install --with-deps chromium
       - name: 所有確定性檢查
         run: node harness/gate.ts
       - name: 確認每項檢查弄壞都會擋

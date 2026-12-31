@@ -90,6 +90,11 @@ describe("prBody", () => {
     expect(body).toContain("| writer | 1 | 通過 | 9 | 2 | 0.20 | 35 秒 |");
   });
 
+  it("列出 QA 關留下的截圖", () => {
+    const body = prBody(state("t1", { evidence: ["harness/tasks/t1/qa/home.png"] }));
+    expect(body).toContain("## QA 關留下的截圖\n\n- `harness/tasks/t1/qa/home.png`");
+  });
+
   it("issue 任務會關閉對應的 issue", () => {
     expect(prBody(state("issue-12"))).toContain("\nCloses #12\n");
   });
