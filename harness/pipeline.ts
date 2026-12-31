@@ -232,6 +232,8 @@ export async function runTask(
   config: PipelineConfig,
   initial: TaskState,
   deps: Deps,
+  /** step：這一關通過後就回傳（狀態仍是 running），不接著跑下一關。同一關的重試不受影響。 */
+  options: { step?: boolean } = {},
 ): Promise<TaskState> {
   let state: TaskState = { ...initial, status: "running", stopReason: null };
   const finish = (status: "done" | "stopped", reason: string | null): TaskState => {
@@ -327,7 +329,7 @@ export async function runTask(
       state = { ...state, stationIndex: state.stationIndex + 1, status: awaiting ? "awaiting-approval" : "running" };
       deps.saveState(state);
       deps.commit(`[${state.id}] ${station} 通過${skipped ? "（檢查已通過，未開對話）" : ""}`);
-      if (awaiting) {
+      if (awaiting || (options.step === true && state.pipeline[state.stationIndex] !== undefined)) {
         return state;
       }
       continue;

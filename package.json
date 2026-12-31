@@ -10,7 +10,8 @@
     "gate": "node harness/gate.ts",
     "gate:selftest": "node harness/selftest.ts",
     "ruler:lock": "node harness/gates/ruler.ts --write",
-    "task": "node harness/orchestrator.ts"
+    "task": "node harness/orchestrator.ts",
+    "task:status": "node harness/status.ts"
   },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.358",

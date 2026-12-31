@@ -6,4 +6,5 @@ reports/
 .wrangler/
 *.tsbuildinfo
 .claude/worktrees/
+.worktrees/
 .claude/settings.local.json
