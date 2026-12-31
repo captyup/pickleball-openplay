@@ -6,3 +6,4 @@ export { splitTeams } from "./teams.ts";
 export type { Team, Teams } from "./teams.ts";
 export { applyTransition } from "./transitions.ts";
 export type { Transition } from "./transitions.ts";
+export { waitingList } from "./waiting-list.ts";

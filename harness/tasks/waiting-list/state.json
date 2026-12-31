@@ -1,6 +1,6 @@
 {
   "id": "waiting-list",
-  "status": "awaiting-approval",
+  "status": "running",
   "stopReason": null,
   "pipeline": [
     "spec",
@@ -8,7 +8,7 @@
     "cleaner",
     "strengthener"
   ],
-  "stationIndex": 1,
+  "stationIndex": 2,
   "attempts": [
     {
       "station": "spec",
@@ -20,11 +20,24 @@
       "durationMs": 37031,
       "gateCalls": 1,
       "deniedWrites": 0
+    },
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.18285679999999999,
+      "turns": 9,
+      "durationMs": 35066,
+      "gateCalls": 1,
+      "deniedWrites": 0
     }
   ],
   "countFrom": 0,
-  "costUsd": 0.22506589999999999,
-  "elapsedMs": 37031,
+  "costUsd": 0.40792269999999997,
+  "elapsedMs": 72097,
   "lastFailure": null,
-  "approvedHashes": null
+  "approvedHashes": {
+    "packages/core/acceptance/waiting-list.test.ts": "40a2c28064976aeb0a862bf988d1f1a96caad4dddb20187a9ff762f4e60969c3"
+  }
 }
