@@ -9,7 +9,7 @@
     "strengthener",
     "qa"
   ],
-  "stationIndex": 4,
+  "stationIndex": 5,
   "attempts": [
     {
       "station": "spec",
@@ -76,16 +76,39 @@
       "durationMs": 65917,
       "gateCalls": 1,
       "deniedWrites": 0
+    },
+    {
+      "station": "qa",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": true,
+      "costUsd": 0,
+      "turns": 0,
+      "durationMs": 4571,
+      "gateCalls": 0,
+      "deniedWrites": 0
     }
   ],
   "countFrom": 5,
   "costUsd": 1.1225103,
-  "elapsedMs": 1091958,
+  "elapsedMs": 1096529,
   "lastFailure": null,
   "approvedHashes": {
     "e2e/home.spec.ts": "82a09af54e26519651c68e772cb84050ffc46892dcaf180de0020c3255793213",
     "e2e/roster.spec.ts": "94edf0f1a6d35499723405378ea300ce2eea3d7668594d500cae41b128c78a1a",
     "packages/core/acceptance/waiting-list.test.ts": "40a2c28064976aeb0a862bf988d1f1a96caad4dddb20187a9ff762f4e60969c3"
   },
-  "evidence": []
+  "evidence": [
+    "harness/tasks/roster/qa/home-首頁顯示看板標題-chromium.png",
+    "harness/tasks/roster/qa/roster-名單只放在記憶體，重新整理後回到沒有選手-chromium.png",
+    "harness/tasks/roster/qa/roster-名單順序由-waitingList-依開始等待的時間決定，而不是按下加入的順序-chromium.png",
+    "harness/tasks/roster/qa/roster-名字前後的空白會去掉，去掉後相同的名字視為重複-chromium.png",
+    "harness/tasks/roster/qa/roster-名字已在名單裡時不加入並顯示提示，下一次成功加入後提示消失-chromium.png",
+    "harness/tasks/roster/qa/roster-按-Enter-也能加入選手，輸入框清空-chromium.png",
+    "harness/tasks/roster/qa/roster-按「加入」後選手出現在等待名單、顯示-0-場，輸入框清空-chromium.png",
+    "harness/tasks/roster/qa/roster-空字串或只有空白的名字不會加入，名單不變-chromium.png",
+    "harness/tasks/roster/qa/roster-還沒有任何選手時，等待名單區塊顯示「還沒有選手」-chromium.png",
+    "harness/tasks/roster/qa/roster-陸續加入的選手依加入時間先後排列-chromium.png",
+    "harness/tasks/roster/qa/roster-首頁保留標題，並有「選手名字」輸入框與「加入」按鈕-chromium.png"
+  ]
 }
