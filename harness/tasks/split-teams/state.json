@@ -1,0 +1,20 @@
+{
+  "id": "split-teams",
+  "status": "running",
+  "stopReason": null,
+  "stationIndex": 1,
+  "attempts": [
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "costUsd": 0.2192113,
+      "turns": 9,
+      "durationMs": 54603
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.2192113,
+  "elapsedMs": 54603,
+  "lastFailure": null
+}
