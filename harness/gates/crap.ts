@@ -101,8 +101,19 @@ function parse(messages: ESLint.LintResult["messages"]): { ranges: FunctionRange
   return { ranges, complexities };
 }
 
-export async function crap(): Promise<Result> {
-  const report = readCoverage();
+export function crap(): Promise<Result> {
+  return evaluate(readCoverage());
+}
+
+/**
+ * 只看複雜度：等於假設覆蓋率 100% 時的 CRAP。
+ * 給清理員那一關用，因為那時候測試還沒補齊，真正的 CRAP 會因為覆蓋率不足而超標。
+ */
+export function complexity(): Promise<Result> {
+  return evaluate(null);
+}
+
+async function evaluate(report: Map<string, FileCoverage> | null): Promise<Result> {
   const problems: string[] = [];
 
   for (const [packageDir, limits] of Object.entries(thresholds())) {
@@ -118,11 +129,18 @@ export async function crap(): Promise<Result> {
         if (range === undefined) {
           throw new Error(`${file}：找不到 ${fn.name} 的函式範圍`);
         }
+        const where = `${file}:${String(range.start.line)} ${fn.name}`;
+        if (report === null) {
+          if (fn.value > limits.crapMax) {
+            problems.push(`${where}：複雜度 ${String(fn.value)}，門檻 ${String(limits.crapMax)}`);
+          }
+          continue;
+        }
         const uncovered = 1 - statementCoverage(range, ranges, report.get(file));
         const score = fn.value ** 2 * uncovered ** 3 + fn.value;
         if (score > limits.crapMax) {
           problems.push(
-            `${file}:${String(range.start.line)} ${fn.name}：CRAP ${score.toFixed(1)}` +
+            `${where}：CRAP ${score.toFixed(1)}` +
               `（複雜度 ${String(fn.value)}、覆蓋率 ${((1 - uncovered) * 100).toFixed(0)}%），門檻 ${String(limits.crapMax)}`,
           );
         }

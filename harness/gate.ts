@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { coverage } from "./gates/coverage.ts";
-import { crap } from "./gates/crap.ts";
+import { complexity, crap } from "./gates/crap.ts";
 import { escape } from "./gates/escape.ts";
 import { mutation } from "./gates/mutation.ts";
 import { ruler } from "./gates/ruler.ts";
@@ -35,6 +35,7 @@ const CHECKS: Record<string, () => Result | Promise<Result>> = {
   typecheck,
   lint: () => sh(bin("eslint"), [".", "--max-warnings", "0"]),
   deps: () => sh(bin("depcruise"), ["--config", "harness/config/dependency-cruiser.cjs", "packages", "apps"]),
+  complexity,
   test,
   coverage,
   crap,
