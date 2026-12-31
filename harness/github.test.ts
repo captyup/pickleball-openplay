@@ -71,12 +71,23 @@ describe("prBody", () => {
     );
 
     expect(body).toContain("編排器（`pnpm task t1`）的產出。需求原文在 `harness/tasks/t1/task.md`");
-    expect(body).toContain("| writer | 1 | 失敗：lint | 9 | 0.20 | 35 秒 |");
-    expect(body).toContain("| writer | 2 | 通過 | 9 | 0.20 | 35 秒 |");
-    expect(body).toContain("| cleaner | 1 | 檢查原本就通過，沒開對話 | 0 | 0.00 | 10 秒 |");
+    expect(body).toContain("| writer | 1 | 失敗：lint | 9 | 0 | 0.20 | 35 秒 |");
+    expect(body).toContain("| writer | 2 | 通過 | 9 | 0 | 0.20 | 35 秒 |");
+    expect(body).toContain("| cleaner | 1 | 檢查原本就通過，沒開對話 | 0 | 0 | 0.00 | 10 秒 |");
     expect(body).toContain("合計 0.20 美元。");
     expect(body).not.toContain("Closes");
+    expect(body).not.toContain("有寫入被拒絕");
+    expect(body.startsWith("## 這個 PR 是怎麼產生的")).toBe(true);
     expect(body).not.toContain("驗收測試");
+  });
+
+  it("有寫入被拒絕時，在最上面提醒並列出次數", () => {
+    const body = prBody(
+      state("t1", { attempts: [attempt({ deniedWrites: 2 }), attempt({ station: "cleaner", deniedWrites: 1 })] }),
+    );
+
+    expect(body.startsWith("## ⚠️ 有寫入被拒絕\n\nagent 有 3 次嘗試寫入可寫範圍以外的檔案")).toBe(true);
+    expect(body).toContain("| writer | 1 | 通過 | 9 | 2 | 0.20 | 35 秒 |");
   });
 
   it("issue 任務會關閉對應的 issue", () => {

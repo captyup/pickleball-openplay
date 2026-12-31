@@ -53,7 +53,8 @@
       ],
       "except": [],
       "skipIfPassing": false,
-      "requiresApproval": true
+      "requiresApproval": true,
+      "mustChange": true
     },
     "writer": {
       "contract": "harness/stations/writer.md",
@@ -71,7 +72,8 @@
       ],
       "except": [],
       "skipIfPassing": false,
-      "requiresApproval": false
+      "requiresApproval": false,
+      "mustChange": true
     },
     "cleaner": {
       "contract": "harness/stations/cleaner.md",
@@ -93,7 +95,8 @@
         "**/*.test.tsx"
       ],
       "skipIfPassing": true,
-      "requiresApproval": false
+      "requiresApproval": false,
+      "mustChange": false
     },
     "strengthener": {
       "contract": "harness/stations/strengthener.md",
@@ -115,7 +118,8 @@
       ],
       "except": [],
       "skipIfPassing": true,
-      "requiresApproval": false
+      "requiresApproval": false,
+      "mustChange": false
     }
   }
 }

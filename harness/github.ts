@@ -47,16 +47,16 @@ function seconds(ms: number): string {
 }
 
 function attemptRows(state: TaskState): string[] {
-  return state.attempts.map(({ station, attempt, failedCheck, skipped, turns, costUsd, durationMs }) => {
+  return state.attempts.map(({ station, attempt, failedCheck, skipped, turns, deniedWrites, costUsd, durationMs }) => {
     const result = skipped ? "檢查原本就通過，沒開對話" : failedCheck === null ? "通過" : `失敗：${failedCheck}`;
-    return `| ${station} | ${String(attempt)} | ${result} | ${String(turns)} | ${costUsd.toFixed(2)} | ${seconds(durationMs)} |`;
+    return `| ${station} | ${String(attempt)} | ${result} | ${String(turns)} | ${String(deniedWrites)} | ${costUsd.toFixed(2)} | ${seconds(durationMs)} |`;
   });
 }
 
 function attemptTable(state: TaskState): string {
   return [
-    "| 關卡 | 第幾次 | 結果 | 輪數 | 費用（美元，估計） | 時間 |",
-    "|---|---|---|---|---|---|",
+    "| 關卡 | 第幾次 | 結果 | 輪數 | 被拒寫入 | 費用（美元，估計） | 時間 |",
+    "|---|---|---|---|---|---|---|",
     ...attemptRows(state),
   ].join("\n");
 }
@@ -64,7 +64,16 @@ function attemptTable(state: TaskState): string {
 export function prBody(state: TaskState): string {
   const issue = issueNumber(state.id);
   const approved = Object.keys(state.approvedHashes ?? {});
+  const denied = state.attempts.reduce((total, { deniedWrites }) => total + deniedWrites, 0);
   return [
+    ...(denied === 0
+      ? []
+      : [
+          "## ⚠️ 有寫入被拒絕",
+          "",
+          `agent 有 ${String(denied)} 次嘗試寫入可寫範圍以外的檔案，被擋下了。任務需求裡可能有一部分沒有完成，審查時請對照需求原文。`,
+          "",
+        ]),
     "## 這個 PR 是怎麼產生的",
     "",
     `編排器（\`pnpm task ${state.id}\`）的產出。需求原文在 \`harness/tasks/${state.id}/task.md\`，完整紀錄在同目錄的 \`state.json\`。`,
