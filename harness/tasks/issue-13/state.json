@@ -1,6 +1,6 @@
 {
   "id": "issue-13",
-  "status": "running",
+  "status": "done",
   "stopReason": null,
   "pipeline": [
     "writer",
