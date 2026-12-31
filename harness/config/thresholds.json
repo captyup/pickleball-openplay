@@ -1,0 +1,13 @@
+{
+  "packages/core": {
+    "coverage": { "statements": 100, "branches": 100, "functions": 100 },
+    "crapMax": 6,
+    "mutation": true
+  },
+  "apps/api": {
+    "crapMax": 6
+  },
+  "apps/web": {
+    "crapMax": 6
+  }
+}

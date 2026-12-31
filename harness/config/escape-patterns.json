@@ -1,0 +1,11 @@
+{
+  "scan": ["packages", "apps"],
+  "patterns": [
+    { "name": "停用突變測試", "regex": "Stryker\\s+(disable|restore)" },
+    { "name": "排除覆蓋率", "regex": "(istanbul|v8|c8)\\s+ignore" },
+    { "name": "停用 lint", "regex": "eslint-disable" },
+    { "name": "停用型別檢查", "regex": "@ts-(ignore|expect-error|nocheck)" },
+    { "name": "略過或只跑部分測試", "regex": "\\b(describe|it|test|suite)\\.(skip|only|todo|skipIf|runIf|fails)\\b" },
+    { "name": "略過測試", "regex": "\\b(xit|xdescribe|xtest)\\s*\\(" }
+  ]
+}

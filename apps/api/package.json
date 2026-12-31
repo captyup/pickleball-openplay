@@ -1,0 +1,16 @@
+{
+  "name": "@openplay/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev"
+  },
+  "dependencies": {
+    "@openplay/core": "workspace:*",
+    "hono": "5.0.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "wrangler": "4.177.0"
+  }
+}
