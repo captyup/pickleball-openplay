@@ -10,6 +10,9 @@ interface MutationReport {
 // 只有這兩種狀態算「被測試抓到」。Ignored 也算失敗：它代表有人用註解停用了突變體。
 const DETECTED = new Set(["Killed", "Timeout"]);
 const REPORT = "reports/mutation/mutation.json";
+const HINT =
+  "處理方式：補上能分辨這個突變的測試。若突變後行為完全相同（等價突變體），" +
+  "改寫程式讓它不存在；改寫不了就停下來回報，不要停用突變體。";
 
 /** 對 thresholds.json 裡標了 mutation 的 package 跑 Stryker；任何沒被抓到的突變體都算失敗。 */
 export function mutation(): Result {
@@ -38,5 +41,8 @@ export function mutation(): Result {
     }
   }
 
-  return { ok: problems.length === 0, detail: problems.join("\n") };
+  if (problems.length === 0) {
+    return { ok: true, detail: "" };
+  }
+  return { ok: false, detail: `${problems.join("\n")}\n${HINT}` };
 }
