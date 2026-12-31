@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { globSync, rmSync } from "node:fs";
 import path from "node:path";
 import { coverage } from "./gates/coverage.ts";
@@ -40,7 +41,7 @@ function unit(): Result {
  * 失敗的原因對不對（斷言失敗還是 import 不到）程式分不出來，由人在核准時判斷。
  */
 function acceptanceRed(): Result {
-  const files = ACCEPTANCE_TESTS.flatMap((pattern) => globSync(pattern, { cwd: ROOT }));
+  const files = acceptanceFiles();
   if (files.length === 0) {
     return { ok: false, detail: `沒有驗收測試。請放在 ${ACCEPTANCE_TESTS.join(" 或 ")}` };
   }
@@ -49,6 +50,42 @@ function acceptanceRed(): Result {
     return { ok: false, detail: "驗收測試在實作之前就全部通過了。它們必須先失敗，才證明真的在驗證還沒做的東西。" };
   }
   return { ok: true, detail: "" };
+}
+
+function acceptanceFiles(): string[] {
+  return ACCEPTANCE_TESTS.flatMap((pattern) => globSync(pattern, { cwd: ROOT }));
+}
+
+// 實作還不存在時，匯入的東西型別解析不出來，這一類規則一定會報錯；等實作完成就會消失。
+const UNRESOLVED_TYPE_RULES = /^@typescript-eslint\/no-unsafe-/;
+
+interface LintFile {
+  filePath: string;
+  messages: { ruleId: string | null; line: number; message: string }[];
+}
+
+/**
+ * 驗收測試本身的 lint。核准之後沒有任何一關能改驗收測試，
+ * 所以跟「實作還不存在」無關的 lint 錯誤必須在規格員這一關就修掉，否則後面會卡死。
+ */
+function acceptanceLint(): Result {
+  const files = acceptanceFiles();
+  if (files.length === 0) {
+    return { ok: true, detail: "" };
+  }
+  const run = spawnSync(bin("eslint"), ["--format", "json", ...files], { cwd: ROOT, encoding: "utf8" });
+  let report: LintFile[];
+  try {
+    report = JSON.parse(run.stdout) as LintFile[];
+  } catch {
+    return { ok: false, detail: `${run.stdout}${run.stderr}`.trim() };
+  }
+  const problems = report.flatMap(({ filePath, messages }) =>
+    messages
+      .filter(({ ruleId }) => ruleId === null || !UNRESOLVED_TYPE_RULES.test(ruleId))
+      .map(({ ruleId, line, message }) => `${path.relative(ROOT, filePath)}:${String(line)} ${message}（${ruleId ?? "語法錯誤"}）`),
+  );
+  return { ok: problems.length === 0, detail: problems.join("\n") };
 }
 
 // 順序：便宜的在前；coverage 與 crap 需要 test 產生的覆蓋率報告。
@@ -68,6 +105,7 @@ const CHECKS: Record<string, () => Result | Promise<Result>> = {
 // 只給特定關卡用的檢查，不在預設的完整檢查裡；用 --only 指名才會跑。
 const STATION_CHECKS: Record<string, () => Result | Promise<Result>> = {
   unit,
+  "acceptance-lint": acceptanceLint,
   "acceptance-red": acceptanceRed,
 };
 const ALL_CHECKS = { ...CHECKS, ...STATION_CHECKS };

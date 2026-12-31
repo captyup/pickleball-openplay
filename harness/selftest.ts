@@ -75,6 +75,14 @@ const CASES: Case[] = [
     files: { [TEST]: `${TEST_HEAD}it("會失敗的測試", () => {\n  expect(1).toBe(2);\n});\n` },
   },
   {
+    // 型別解析不出來以外的 lint 錯誤：核准後沒人能改驗收測試，必須在規格員這關擋下。
+    expect: "acceptance-lint",
+    only: "acceptance-lint",
+    files: {
+      [ACCEPTANCE]: `${TEST_HEAD}it("有 lint 錯誤的驗收測試", () => {\n  [1].forEach((n) => expect(n).toBe(1));\n});\n`,
+    },
+  },
+  {
     // 驗收測試在實作前就通過，等於沒在驗證任何還沒做的東西。
     expect: "acceptance-red",
     only: "acceptance-red",

@@ -41,6 +41,7 @@
         "ruler",
         "escape",
         "unit",
+        "acceptance-lint",
         "acceptance-red"
       ],
       "writable": [
