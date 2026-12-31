@@ -1,0 +1,28 @@
+{
+  "id": "split-teams",
+  "status": "done",
+  "stopReason": null,
+  "stationIndex": 2,
+  "attempts": [
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "costUsd": 0.2192113,
+      "turns": 9,
+      "durationMs": 54603
+    },
+    {
+      "station": "strengthener",
+      "attempt": 1,
+      "failedCheck": null,
+      "costUsd": 0.15639080000000002,
+      "turns": 7,
+      "durationMs": 41558
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.37560210000000005,
+  "elapsedMs": 96161,
+  "lastFailure": null
+}

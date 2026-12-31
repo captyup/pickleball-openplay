@@ -2,3 +2,5 @@ export { joinMidway, lowestPriorityGames, priorityGames, returnFromAway } from "
 export type { Player, PlayerStatus } from "./priority.ts";
 export { COURT_SIZE, selectNext } from "./selection.ts";
 export type { Random, Selection, Selector } from "./selection.ts";
+export { splitTeams } from "./teams.ts";
+export type { Team, Teams } from "./teams.ts";
