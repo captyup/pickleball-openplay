@@ -1,4 +1,6 @@
-export { joinMidway, lowestPriorityGames, priorityGames, returnFromAway } from "./priority.ts";
+export { boardSummary } from "./board-summary.ts";
+export type { BoardSummary } from "./board-summary.ts";
+export { joinMidway,lowestPriorityGames, priorityGames, returnFromAway } from "./priority.ts";
 export type { Player, PlayerStatus } from "./priority.ts";
 export { replaceOne } from "./replace-one.ts";
 export type { Replacement } from "./replace-one.ts";

@@ -1,0 +1,29 @@
+{
+  "id": "issue-13",
+  "status": "running",
+  "stopReason": null,
+  "pipeline": [
+    "writer",
+    "cleaner",
+    "strengthener"
+  ],
+  "stationIndex": 1,
+  "attempts": [
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.1828783,
+      "turns": 10,
+      "durationMs": 55579,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.1828783,
+  "elapsedMs": 55579,
+  "lastFailure": null,
+  "approvedHashes": null
+}
