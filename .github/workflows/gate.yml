@@ -1,0 +1,33 @@
+name: gate
+
+# 合併前在 CI 重跑所有檢查，不採信本機結果。
+# 直接呼叫 harness/gate.ts，不經過 package.json 的 scripts（package.json 不在受保護路徑內）。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 所有確定性檢查
+        run: node harness/gate.ts
+      - name: 確認每項檢查弄壞都會擋
+        run: node harness/selftest.ts

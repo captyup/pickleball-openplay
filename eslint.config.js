@@ -10,6 +10,7 @@ export default tseslint.config(
       "**/.stryker-tmp/**",
       "**/.wrangler/**",
       ".claude/**",
+      ".github/**",
     ],
   },
   ...tseslint.configs.strictTypeChecked,

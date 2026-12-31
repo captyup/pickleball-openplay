@@ -1,0 +1,15 @@
+# 那把尺的變更一定要擁有者核准。清單與 harness/config/protected-paths.json 一致。
+# 「必須有 code owner 核准」的分支保護開關，等編排器改用 GitHub App 身分開 PR 後再開。
+
+/harness/                 @captyup
+/.github/                 @captyup
+/CLAUDE.md                @captyup
+/eslint.config.js         @captyup
+/vitest.config.ts         @captyup
+/tsconfig.json            @captyup
+/tsconfig.base.json       @captyup
+/pnpm-workspace.yaml      @captyup
+/packages/*/vitest.config.ts  @captyup
+/packages/*/tsconfig.json     @captyup
+/apps/*/vitest.config.ts      @captyup
+/apps/*/tsconfig.json         @captyup

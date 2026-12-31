@@ -1,9 +1,11 @@
 {
+  ".github/CODEOWNERS": "0dcac4a3aeb57685bd1aee032fcedf439f1013951f1d3a3e7aa3f9dfdc8b3939",
+  ".github/workflows/gate.yml": "bc93f89fb5cd9574c0a4cd3911446f7c483be1a2a38d539876440895c4f3f5cb",
   "CLAUDE.md": "9a16efdfef2b000e17451a859e984e55cd07b0029554f5bd0a0d3b889305e41c",
   "apps/api/tsconfig.json": "18c39cea627e8efe84f023705582f0ab04b49a583deafba1afdf4544ee76e175",
   "apps/api/vitest.config.ts": "bae5a690e5054ebb50dd8c830ee76b039d4efcf857927c1c187449964ce26e3f",
   "apps/web/tsconfig.json": "c2957b1281e20f14ca1e73e52725e416392c64b3b00349ece792e8ba41835c3e",
-  "eslint.config.js": "0283a0b5ca5ae22f67ca3bc026cf1e8a6df4ac15fe1d5c28e33ba6b06f039713",
+  "eslint.config.js": "851545dd3bce7b863bb92b756f8d6a1b132d2b48047015a609e2e57b5da3ffb2",
   "harness/config/dependency-cruiser.cjs": "f7b66f6b4f1d5532d64e5d100ab4956068cc45fcf0cacd2f7d667a75352d0a42",
   "harness/config/escape-patterns.json": "e9a6c37ec71a5300483e631aba3f9ffaf9764c47ae81dfa0ffd5ba41fa7b80ab",
   "harness/config/protected-paths.json": "ab09d69588ed9fbf5d0d7831d329a57b18671dca7efa766c95b00d44b7a13d8a",
