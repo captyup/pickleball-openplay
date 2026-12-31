@@ -430,4 +430,31 @@ describe("runTask", () => {
     expect(state.status).toBe("stopped");
     expect(world.failures).toEqual([{ station: "spec", attempt: 1, check: "bounds" }]);
   });
+  it("step：一關通過後就回傳，狀態仍是 running，下次從下一關接續", async () => {
+    const first = fake({});
+    const paused = await runTask(TASK, CONFIG, initialState("t1", TWO), first.deps, { step: true });
+
+    expect(paused.status).toBe("running");
+    expect(paused.stationIndex).toBe(1);
+    expect(first.sessions.map(({ station }) => station)).toEqual(["writer"]);
+    expect(first.commits).toEqual(["[t1] writer 通過"]);
+
+    const second = fake({});
+    const done = await runTask(TASK, CONFIG, paused, second.deps, { step: true });
+
+    expect(done.status).toBe("done");
+    expect(second.sessions.map(({ station }) => station)).toEqual(["strengthener"]);
+  });
+
+  it("step：同一關失敗後的重試仍在同一次呼叫裡完成", async () => {
+    const world = fake({ checks: [{ failedCheck: "lint", detail: "x" }, PASS] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", TWO), world.deps, { step: true });
+
+    expect(state.status).toBe("running");
+    expect(state.stationIndex).toBe(1);
+    expect(world.sessions.map(({ station, attempt }) => [station, attempt])).toEqual([
+      ["writer", 1],
+      ["writer", 2],
+    ]);
+  });
 });

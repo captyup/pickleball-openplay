@@ -1,12 +1,22 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { issueNumber, issueTaskId, prBody, prTitle, stopComment, taskFromIssue } from "./github.ts";
 import { readJson, ROOT } from "./lib.ts";
 import { approve, initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
 import type { Deps, PipelineConfig, TaskState } from "./pipeline.ts";
+import { stepLine } from "./report.ts";
 import { createSessionRunner } from "./session.ts";
 
 // 編排器的入口：一支普通程式，不是 LLM。
@@ -16,6 +26,10 @@ import { createSessionRunner } from "./session.ts";
 // 任務需求寫在 harness/tasks/<任務編號>/task.md，裡面要有一行「級別：小」、「級別：中」或「級別：全」。
 // 用 --issue 時，需求從 GitHub issue 抓下來，任務編號是 issue-<號碼>。
 // 任務完成後會推送分支並開 PR；從 issue 建立的任務停止時會在 issue 上留言。加 --local 則完全不碰 GitHub。
+//
+// --step：只跑到目前這一關通過（或任務停止）就結束，最後印出一行 STEP_RESULT {...}，給外層程式決定要不要再呼叫。
+// --worktree：在 .worktrees/<任務編號> 這個獨立的 git worktree 裡跑，多個任務才能同時進行。
+//   任務的 PR 合併後，用 git worktree remove .worktrees/<任務編號> 清掉。
 // 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
 // 任務停止（status 為 stopped）後要加 --resume 才會繼續，重試次數重新起算。
 // 規格員通過後任務會停在等待核准；人審過驗收測試後加 --approve 繼續，驗收測試從此不能再改。
@@ -68,8 +82,8 @@ function message(cause: unknown): string {
 }
 
 const USAGE =
-  "用法：node harness/orchestrator.ts <任務編號> [--resume | --approve] [--local]\n" +
-  "      node harness/orchestrator.ts --issue <號碼> [--resume | --approve] [--local]";
+  "用法：node harness/orchestrator.ts <任務編號> [--resume | --approve] [--local] [--step] [--worktree]\n" +
+  "      node harness/orchestrator.ts --issue <號碼> [--resume | --approve] [--local] [--step] [--worktree]";
 
 const config = readJson("harness/config/stations.json") as PipelineConfig;
 const argv = process.argv.slice(2);
@@ -84,6 +98,40 @@ if (taskId === undefined || !/^[\w-]+$/.test(taskId)) {
   fail(USAGE);
 }
 const local = flags.includes("--local");
+const step = flags.includes("--step");
+
+if (flags.includes("--worktree")) {
+  // 準備好 worktree 之後，把同一個指令（去掉 --worktree）交給 worktree 裡的那一份編排器執行。
+  const dir = path.join(ROOT, ".worktrees", taskId);
+  const taskBranch = `task/${taskId}`;
+  if (issueArg === undefined && !existsSync(dir) && !existsSync(path.join(ROOT, "harness/tasks", taskId, "task.md"))) {
+    fail(`找不到 ${path.join("harness/tasks", taskId, "task.md")}。請先寫下任務需求。`);
+  }
+  try {
+    if (!existsSync(dir)) {
+      const exists = git("branch", "--list", taskBranch).trim() !== "";
+      git("worktree", "add", "-q", ...(exists ? [dir, taskBranch] : ["-b", taskBranch, dir]));
+    }
+    // 手寫的任務需求還沒進版控時，帶進 worktree。
+    const written = path.join(ROOT, "harness/tasks", taskId, "task.md");
+    const target = path.join(dir, "harness/tasks", taskId, "task.md");
+    if (existsSync(written) && !existsSync(target)) {
+      mkdirSync(path.dirname(target), { recursive: true });
+      copyFileSync(written, target);
+    }
+    if (!existsSync(path.join(dir, "node_modules"))) {
+      execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], { cwd: dir, stdio: "ignore" });
+    }
+  } catch (cause) {
+    fail(`準備 worktree 失敗：\n${message(cause)}`);
+  }
+  const inner = spawnSync(
+    process.execPath,
+    [path.join(dir, "harness/orchestrator.ts"), ...argv.filter((arg) => arg !== "--worktree")],
+    { cwd: dir, stdio: "inherit" },
+  );
+  process.exit(inner.status ?? 1);
+}
 const taskDir = path.join("harness/tasks", taskId);
 const taskFile = path.join(ROOT, taskDir, "task.md");
 const stateFile = path.join(ROOT, taskDir, "state.json");
@@ -122,10 +170,16 @@ if (existsSync(stateFile)) {
 }
 if (state.status === "done") {
   console.log(`任務 ${taskId} 已經完成。`);
+  if (step) {
+    console.log(stepLine(state));
+  }
   process.exit(0);
 }
 if (state.status === "stopped") {
   if (!flags.includes("--resume")) {
+    if (step) {
+      console.log(stepLine(state));
+    }
     console.error(`任務 ${taskId} 先前已停止：${state.stopReason ?? ""}\n處理後加上 --resume 重新啟動。`);
     process.exit(2);
   }
@@ -134,6 +188,9 @@ if (state.status === "stopped") {
 if (state.status === "awaiting-approval") {
   const files = Object.keys(hashAcceptance(config.acceptance));
   if (!flags.includes("--approve")) {
+    if (step) {
+      console.log(stepLine(state));
+    }
     console.error(`任務 ${taskId} 正在等待核准。請審過下列驗收測試，確認後加上 --approve：\n${files.join("\n")}`);
     process.exit(2);
   }
@@ -193,12 +250,19 @@ const task = {
   requirement,
   projectRules: readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8"),
 };
-const final = await runTask(task, config, state, deps);
+const final = await runTask(task, config, state, deps, { step });
+if (step) {
+  console.log(stepLine(final));
+}
 
 const summary = `${String(final.attempts.length)} 次嘗試、${final.costUsd.toFixed(2)} 美元、${String(Math.round(final.elapsedMs / 60_000))} 分鐘`;
 if (final.status === "awaiting-approval") {
   const files = Object.keys(hashAcceptance(config.acceptance));
   console.log(`⏸ 任務 ${taskId} 等待核准（${summary}）。請審過下列驗收測試，確認後執行 pnpm task ${taskId} --approve：\n${files.join("\n")}`);
+  process.exit(0);
+}
+if (final.status === "running") {
+  console.log(`⏭ 任務 ${taskId} 這一關通過（${summary}），下一關：${final.pipeline[final.stationIndex] ?? ""}`);
   process.exit(0);
 }
 if (final.status === "done") {
