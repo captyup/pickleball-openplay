@@ -18,6 +18,7 @@ const CONFIG: PipelineConfig = {
   },
   orchestratorOwned: ["harness/tasks/**", "harness/failures/**"],
   acceptance: ["packages/*/acceptance/**"],
+  issueAuthors: ["captyup"],
   levels: { 小: ["writer", "cleaner"], 中: ["writer", "cleaner", "strengthener"] },
   stations: {
     spec: {

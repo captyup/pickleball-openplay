@@ -33,6 +33,8 @@ export interface PipelineConfig {
   orchestratorOwned: string[];
   /** 驗收測試所在的路徑。人核准後，這些檔案不能再被新增、修改或刪除。 */
   acceptance: string[];
+  /** 可以用 issue 開任務的 GitHub 帳號。issue 內文會交給 agent，所以不接受其他人開的 issue。 */
+  issueAuthors: string[];
   /** 任務級別對應要跑的關卡。 */
   levels: Record<string, string[]>;
   stations: Record<string, StationConfig>;
