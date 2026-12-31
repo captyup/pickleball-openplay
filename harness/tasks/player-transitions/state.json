@@ -1,0 +1,28 @@
+{
+  "id": "player-transitions",
+  "status": "running",
+  "stopReason": null,
+  "pipeline": [
+    "writer",
+    "cleaner",
+    "strengthener"
+  ],
+  "stationIndex": 1,
+  "attempts": [
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.19695390000000002,
+      "turns": 10,
+      "durationMs": 41263,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.19695390000000002,
+  "elapsedMs": 41263,
+  "lastFailure": null
+}
