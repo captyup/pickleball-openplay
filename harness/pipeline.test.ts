@@ -28,6 +28,7 @@ const CONFIG: PipelineConfig = {
       except: [],
       skipIfPassing: false,
       requiresApproval: true,
+      mustChange: true,
     },
     writer: {
       contract: "writer.md",
@@ -36,6 +37,7 @@ const CONFIG: PipelineConfig = {
       except: [],
       skipIfPassing: false,
       requiresApproval: false,
+      mustChange: true,
     },
     cleaner: {
       contract: "cleaner.md",
@@ -44,6 +46,7 @@ const CONFIG: PipelineConfig = {
       except: TESTS,
       skipIfPassing: true,
       requiresApproval: false,
+      mustChange: false,
     },
     strengthener: {
       contract: "strengthener.md",
@@ -52,6 +55,7 @@ const CONFIG: PipelineConfig = {
       except: [],
       skipIfPassing: false,
       requiresApproval: false,
+      mustChange: false,
     },
   },
 };
@@ -75,6 +79,7 @@ function fake(script: {
   checks?: CheckOutcome[];
   changed?: string[][];
   hashes?: Record<string, string>[];
+  hashesBefore?: Record<string, string>;
   msPerSession?: number;
 }) {
   const sessions: SessionInput[] = [];
@@ -95,7 +100,7 @@ function fake(script: {
     },
     readContract: (file) => `合約：${file}`,
     changedFiles: () => script.changed?.[sessions.length - 1] ?? ["packages/core/src/teams.ts", "harness/tasks/t1/state.json"],
-    hashAcceptance: () => script.hashes?.[sessions.length - 1] ?? HASHES,
+    hashAcceptance: () => script.hashes?.[sessions.length - 1] ?? (sessions.length === 0 ? script.hashesBefore : undefined) ?? HASHES,
     commit: (message) => {
       commits.push(message);
     },
@@ -401,16 +406,20 @@ describe("runTask", () => {
   });
 
   it.each([
-    ["被修改", { "packages/core/acceptance/draw.test.ts": "bbb" }],
-    ["被刪除", {}],
-    ["多了新檔案", { ...HASHES, "packages/core/acceptance/extra.test.ts": "ccc" }],
-  ])("核准後驗收測試%s就立刻停止：不跑檢查、不重試、不 commit", async (_name, hashes) => {
+    ["被修改", { "packages/core/acceptance/draw.test.ts": "bbb" }, "修改：packages/core/acceptance/draw.test.ts"],
+    ["被刪除", {}, "刪除：packages/core/acceptance/draw.test.ts"],
+    [
+      "多了新檔案",
+      { ...HASHES, "packages/core/acceptance/extra.test.ts": "ccc" },
+      "新增：packages/core/acceptance/extra.test.ts",
+    ],
+  ])("核准後驗收測試%s就立刻停止：不跑檢查、不重試、不 commit", async (_name, hashes, change) => {
     const world = fake({ hashes: [hashes] });
     const approved: TaskState = { ...initialState("t1", ["writer"]), approvedHashes: HASHES };
     const state = await runTask(TASK, CONFIG, approved, world.deps);
 
     expect(state.status).toBe("stopped");
-    expect(state.stopReason).toBe("驗收測試與核准時的內容不符");
+    expect(state.stopReason).toBe(`驗收測試與核准時的內容不符\n${change}`);
     expect(world.checksRun).toEqual([]);
     expect(world.sessions).toHaveLength(1);
     expect(world.commits).toEqual([]);
@@ -491,5 +500,35 @@ describe("runTask", () => {
 
     expect(state.status).toBe("done");
     expect(world.sessions.map(({ station }) => station)).toEqual(["writer"]);
+  });
+  it("開對話之前驗收測試就已經被動過：不開對話，直接停止", async () => {
+    const world = fake({ hashesBefore: { "packages/core/acceptance/draw.test.ts": "bbb" } });
+    const approved: TaskState = { ...initialState("t1", ["cleaner"]), approvedHashes: HASHES };
+    const state = await runTask(TASK, CONFIG, approved, world.deps);
+
+    expect(state.status).toBe("stopped");
+    expect(state.stopReason).toBe("驗收測試與核准時的內容不符\n修改：packages/core/acceptance/draw.test.ts");
+    expect(world.sessions).toEqual([]);
+    expect(world.checksRun).toEqual([]);
+    expect(state.attempts).toEqual([]);
+    expect(world.failures).toEqual([{ station: "cleaner", attempt: 1, check: "acceptance-tampered" }]);
+  });
+
+  it("一定要留下改動的關卡什麼都沒改就算失敗：不跑檢查，把原因交給下一次對話", async () => {
+    const world = fake({ changed: [["harness/tasks/t1/state.json"]] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer"]), world.deps);
+
+    expect(state.status).toBe("done");
+    expect(state.attempts.map(({ failedCheck }) => failedCheck)).toEqual(["no-change", null]);
+    expect(world.checksRun).toHaveLength(1);
+    expect(world.sessions[1]?.prompt).toContain("這一關結束時沒有留下任何改動");
+  });
+
+  it("不要求留下改動的關卡什麼都沒改也可以通過", async () => {
+    const world = fake({ checks: [fail("complexity"), PASS], changed: [[]] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["cleaner"]), world.deps);
+
+    expect(state.status).toBe("done");
+    expect(state.attempts.map(({ failedCheck }) => failedCheck)).toEqual([null]);
   });
 });

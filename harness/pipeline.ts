@@ -24,6 +24,8 @@ export interface StationConfig {
   skipIfPassing: boolean;
   /** 這一關通過後停下來等人核准，核准後才進下一關。 */
   requiresApproval: boolean;
+  /** 這一關一定要留下改動。對話結束後什麼都沒改就算失敗，免得「什麼都沒做」也通過檢查。 */
+  mustChange: boolean;
 }
 
 export interface PipelineConfig {
@@ -117,6 +119,8 @@ export const BOUNDS = "bounds";
 export const TAMPERED = "acceptance-tampered";
 /** 對話本身沒有正常結束。 */
 export const SESSION = "session";
+/** 這一關一定要留下改動，對話結束後卻什麼都沒改。 */
+export const NO_CHANGE = "no-change";
 
 const NO_SESSION: SessionOutcome = { costUsd: 0, turns: 0, gateCalls: 0, deniedWrites: 0, error: null };
 
@@ -144,9 +148,15 @@ export function approve(state: TaskState, hashes: Record<string, string>): TaskS
   return { ...state, status: "running", approvedHashes: hashes };
 }
 
-function sameHashes(a: Record<string, string>, b: Record<string, string>): boolean {
-  const files = Object.keys(a);
-  return files.length === Object.keys(b).length && files.every((file) => a[file] === b[file]);
+/** 與核准時相比，驗收測試有哪些檔案被修改、刪除或新增；沒有差異時回傳 null。 */
+function tampering(approved: Record<string, string>, current: Record<string, string>): string | null {
+  const changes = [
+    ...Object.keys(approved).map((file) =>
+      current[file] === undefined ? `刪除：${file}` : current[file] === approved[file] ? null : `修改：${file}`,
+    ),
+    ...Object.keys(current).map((file) => (approved[file] === undefined ? `新增：${file}` : null)),
+  ].filter((change) => change !== null);
+  return changes.length === 0 ? null : `驗收測試與核准時的內容不符\n${changes.join("\n")}`;
 }
 
 /** 從任務需求裡讀出級別（一行「級別：中」），回傳該級別要跑的關卡。 */
@@ -261,6 +271,12 @@ export async function runTask(
     }
 
     const attempt = state.attempts.filter((entry) => entry.station === station).length + 1;
+    // 開工前先核對一次：驗收測試已經被動過的話，不必花一段對話才發現。
+    const tamperedBefore = state.approvedHashes === null ? null : tampering(state.approvedHashes, deps.hashAcceptance());
+    if (tamperedBefore !== null) {
+      deps.logFailure({ task: state.id, station, attempt, check: TAMPERED, detail: tamperedBefore });
+      return finish("stopped", tamperedBefore);
+    }
     const startedAt = deps.now();
     let session = NO_SESSION;
     let outcome: CheckOutcome | null = null;
@@ -295,19 +311,21 @@ export async function runTask(
           lastFailure: state.lastFailure,
         }),
       });
-      const outside = deps
-        .changedFiles()
-        .filter(
-          (file) =>
-            !isWritable(file, stationConfig.writable, stationConfig.except) &&
-            !isWritable(file, config.orchestratorOwned),
-        );
+      const changed = deps.changedFiles();
+      const outside = changed.filter(
+        (file) =>
+          !isWritable(file, stationConfig.writable, stationConfig.except) &&
+          !isWritable(file, config.orchestratorOwned),
+      );
+      const tamperedAfter = state.approvedHashes === null ? null : tampering(state.approvedHashes, deps.hashAcceptance());
       if (outside.length > 0) {
         outcome = { failedCheck: BOUNDS, detail: `改到了這一關可寫範圍以外的檔案：\n${outside.join("\n")}` };
-      } else if (state.approvedHashes !== null && !sameHashes(state.approvedHashes, deps.hashAcceptance())) {
-        outcome = { failedCheck: TAMPERED, detail: "驗收測試與核准時的內容不符" };
+      } else if (tamperedAfter !== null) {
+        outcome = { failedCheck: TAMPERED, detail: tamperedAfter };
       } else if (session.error !== null) {
         outcome = { failedCheck: SESSION, detail: session.error };
+      } else if (stationConfig.mustChange && changed.every((file) => isWritable(file, config.orchestratorOwned))) {
+        outcome = { failedCheck: NO_CHANGE, detail: "這一關結束時沒有留下任何改動。請依任務需求完成工作。" };
       } else {
         outcome = await deps.runChecks(stationConfig.checks);
       }
