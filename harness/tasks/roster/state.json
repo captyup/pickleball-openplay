@@ -1,0 +1,32 @@
+{
+  "id": "roster",
+  "status": "awaiting-approval",
+  "stopReason": null,
+  "pipeline": [
+    "spec",
+    "writer",
+    "cleaner",
+    "strengthener",
+    "qa"
+  ],
+  "stationIndex": 1,
+  "attempts": [
+    {
+      "station": "spec",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.2300274,
+      "turns": 13,
+      "durationMs": 558857,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.2300274,
+  "elapsedMs": 558857,
+  "lastFailure": null,
+  "approvedHashes": null,
+  "evidence": []
+}
