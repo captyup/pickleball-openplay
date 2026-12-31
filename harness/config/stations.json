@@ -9,32 +9,110 @@
     "sessionBudgetUsd": 2,
     "sessionMinutes": 15
   },
-  "orchestratorOwned": ["harness/tasks/**", "harness/failures/**"],
+  "orchestratorOwned": [
+    "harness/tasks/**",
+    "harness/failures/**"
+  ],
+  "acceptance": [
+    "packages/*/acceptance/**",
+    "apps/*/acceptance/**"
+  ],
   "levels": {
-    "小": ["writer", "cleaner"],
-    "中": ["writer", "cleaner", "strengthener"]
+    "小": [
+      "writer",
+      "cleaner"
+    ],
+    "中": [
+      "writer",
+      "cleaner",
+      "strengthener"
+    ],
+    "全": [
+      "spec",
+      "writer",
+      "cleaner",
+      "strengthener"
+    ]
   },
   "stations": {
+    "spec": {
+      "contract": "harness/stations/spec.md",
+      "checks": [
+        "ruler",
+        "escape",
+        "unit",
+        "acceptance-lint",
+        "acceptance-red"
+      ],
+      "writable": [
+        "packages/*/acceptance/**",
+        "apps/*/acceptance/**"
+      ],
+      "except": [],
+      "skipIfPassing": false,
+      "requiresApproval": true
+    },
     "writer": {
       "contract": "harness/stations/writer.md",
-      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test"],
-      "writable": ["packages/*/src/**", "apps/*/src/**"],
+      "checks": [
+        "ruler",
+        "escape",
+        "typecheck",
+        "lint",
+        "deps",
+        "test"
+      ],
+      "writable": [
+        "packages/*/src/**",
+        "apps/*/src/**"
+      ],
       "except": [],
-      "skipIfPassing": false
+      "skipIfPassing": false,
+      "requiresApproval": false
     },
     "cleaner": {
       "contract": "harness/stations/cleaner.md",
-      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "complexity", "test"],
-      "writable": ["packages/*/src/**", "apps/*/src/**"],
-      "except": ["**/*.test.ts", "**/*.test.tsx"],
-      "skipIfPassing": true
+      "checks": [
+        "ruler",
+        "escape",
+        "typecheck",
+        "lint",
+        "deps",
+        "complexity",
+        "test"
+      ],
+      "writable": [
+        "packages/*/src/**",
+        "apps/*/src/**"
+      ],
+      "except": [
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "skipIfPassing": true,
+      "requiresApproval": false
     },
     "strengthener": {
       "contract": "harness/stations/strengthener.md",
-      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "complexity", "test", "coverage", "crap", "mutation"],
-      "writable": ["packages/*/src/**", "apps/*/src/**"],
+      "checks": [
+        "ruler",
+        "escape",
+        "typecheck",
+        "lint",
+        "deps",
+        "complexity",
+        "test",
+        "coverage",
+        "crap",
+        "mutation"
+      ],
+      "writable": [
+        "packages/*/src/**",
+        "apps/*/src/**"
+      ],
       "except": [],
-      "skipIfPassing": true
+      "skipIfPassing": true,
+      "requiresApproval": false
     }
   }
 }
