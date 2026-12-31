@@ -1,0 +1,125 @@
+import { execFile, execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { readJson, ROOT } from "./lib.ts";
+import { initialState, isWritable, parseGateOutput, runTask } from "./pipeline.ts";
+import type { Deps, PipelineConfig, TaskState } from "./pipeline.ts";
+import { createSessionRunner } from "./session.ts";
+
+// 編排器的入口：一支普通程式，不是 LLM。
+// 用法：node harness/orchestrator.ts <任務編號> [--resume]
+//
+// 任務需求寫在 harness/tasks/<任務編號>/task.md。
+// 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
+// 任務停止（status 為 stopped）後要加 --resume 才會繼續，重試次數重新起算。
+
+const execFileAsync = promisify(execFile);
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
+}
+
+function changedFiles(): string[] {
+  return git("status", "--porcelain", "--untracked-files=all")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => line.slice(3).split(" -> ").at(-1) ?? "");
+}
+
+async function runChecks(checks: string[]): ReturnType<Deps["runChecks"]> {
+  const args = ["harness/gate.ts", "--only", checks.join(",")];
+  try {
+    const { stdout } = await execFileAsync(process.execPath, args, { cwd: ROOT, maxBuffer: 32 * 1024 * 1024 });
+    return parseGateOutput(true, stdout);
+  } catch (cause) {
+    const { stdout, stderr } = cause as { stdout?: string; stderr?: string };
+    return parseGateOutput(false, `${stdout ?? ""}${stderr ?? ""}`);
+  }
+}
+
+const [taskId, ...flags] = process.argv.slice(2);
+if (taskId === undefined || !/^[\w-]+$/.test(taskId)) {
+  console.error("用法：node harness/orchestrator.ts <任務編號> [--resume]");
+  process.exit(2);
+}
+
+const config = readJson("harness/config/stations.json") as PipelineConfig;
+const taskDir = path.join("harness/tasks", taskId);
+const taskFile = path.join(ROOT, taskDir, "task.md");
+const stateFile = path.join(ROOT, taskDir, "state.json");
+if (!existsSync(taskFile)) {
+  console.error(`找不到 ${path.join(taskDir, "task.md")}。請先寫下任務需求。`);
+  process.exit(2);
+}
+
+let state = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, "utf8")) as TaskState) : initialState(taskId);
+if (state.status === "done") {
+  console.log(`任務 ${taskId} 已經完成。`);
+  process.exit(0);
+}
+if (state.status === "stopped") {
+  if (!flags.includes("--resume")) {
+    console.error(`任務 ${taskId} 先前已停止：${state.stopReason ?? ""}\n處理後加上 --resume 重新啟動。`);
+    process.exit(2);
+  }
+  state = { ...state, countFrom: state.attempts.length };
+}
+
+// 開工前工作目錄必須是乾淨的（任務自己的目錄與失敗紀錄除外），否則分不清哪些改動是 agent 做的。
+const dirty = changedFiles().filter((file) => !isWritable(file, config.orchestratorOwned));
+if (state.attempts.length === 0 && dirty.length > 0) {
+  console.error(`工作目錄有未提交的變更，請先處理：\n${dirty.join("\n")}`);
+  process.exit(2);
+}
+
+const branch = `task/${taskId}`;
+if (git("branch", "--show-current").trim() !== branch) {
+  const exists = git("branch", "--list", branch).trim() !== "";
+  git("switch", ...(exists ? [branch] : ["-c", branch]));
+}
+
+const deps: Deps = {
+  runSession: async (input) => {
+    console.log(`▶ ${input.station} 第 ${String(input.attempt)} 次嘗試`);
+    const outcome = await createSessionRunner(config, runChecks)(input);
+    console.log(`  對話結束：${String(outcome.turns)} 輪、${outcome.costUsd.toFixed(2)} 美元${outcome.error === null ? "" : `、${outcome.error}`}`);
+    return outcome;
+  },
+  runChecks: async (checks) => {
+    const outcome = await runChecks(checks);
+    console.log(outcome.failedCheck === null ? "  檢查通過" : `  檢查失敗：${outcome.failedCheck}`);
+    return outcome;
+  },
+  readContract: (file) => readFileSync(path.join(ROOT, file), "utf8"),
+  changedFiles,
+  commit: (message) => {
+    git("add", "-A");
+    git("commit", "-q", "-m", message);
+  },
+  saveState: (next) => {
+    mkdirSync(path.dirname(stateFile), { recursive: true });
+    writeFileSync(stateFile, `${JSON.stringify(next, null, 2)}\n`);
+  },
+  logFailure: (entry) => {
+    const file = path.join(ROOT, "harness/failures/log.jsonl");
+    mkdirSync(path.dirname(file), { recursive: true });
+    appendFileSync(file, `${JSON.stringify({ time: new Date().toISOString(), ...entry })}\n`);
+  },
+  now: () => Date.now(),
+};
+
+const task = {
+  requirement: readFileSync(taskFile, "utf8"),
+  projectRules: readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8"),
+};
+const final = await runTask(task, config, state, deps);
+
+const summary = `${String(final.attempts.length)} 次嘗試、${final.costUsd.toFixed(2)} 美元、${String(Math.round(final.elapsedMs / 60_000))} 分鐘`;
+if (final.status === "done") {
+  deps.commit(`[${taskId}] 任務完成`);
+  console.log(`✔ 任務 ${taskId} 完成（${summary}）。分支：${branch}`);
+  process.exit(0);
+}
+console.log(`✖ 任務 ${taskId} 停止（${summary}）：${final.stopReason ?? ""}`);
+process.exit(1);
