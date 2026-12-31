@@ -16,16 +16,21 @@ export interface Limits {
 export interface StationConfig {
   contract: string;
   checks: string[];
+  /** 這一關的 agent 可以寫入的路徑。 */
+  writable: string[];
+  /** 從 writable 裡排除的路徑。 */
+  except: string[];
+  /** 這一關的工作純粹是「讓檢查通過」：檢查已經通過就不開對話。 */
+  skipIfPassing: boolean;
 }
 
 export interface PipelineConfig {
   model: string;
   limits: Limits;
-  /** 各關的 agent 可以寫入的路徑。 */
-  writable: string[];
   /** 只有編排器會寫入的路徑（狀態檔、失敗紀錄）。 */
   orchestratorOwned: string[];
-  pipeline: string[];
+  /** 任務級別對應要跑的關卡。 */
+  levels: Record<string, string[]>;
   stations: Record<string, StationConfig>;
 }
 
@@ -34,22 +39,30 @@ export interface Attempt {
   attempt: number;
   /** 失敗在哪一項檢查；通過時為 null。 */
   failedCheck: string | null;
+  /** 檢查原本就通過，沒有開對話。 */
+  skipped: boolean;
   costUsd: number;
   turns: number;
   durationMs: number;
+  /** agent 在對話中呼叫 run_gate 的次數。 */
+  gateCalls: number;
+  /** agent 在對話中被拒絕的寫入次數。 */
+  deniedWrites: number;
 }
 
 export interface TaskState {
   id: string;
   status: "running" | "done" | "stopped";
   stopReason: string | null;
+  /** 這個任務要跑的關卡，建立任務時依級別決定，之後不變。 */
+  pipeline: string[];
   stationIndex: number;
   attempts: Attempt[];
   /** 停止條件只計算這個位置之後的嘗試。人介入後重新啟動時會往後移，讓重試次數重新起算。 */
   countFrom: number;
   costUsd: number;
   elapsedMs: number;
-  /** 上一次失敗的訊息，交給同一關的下一次嘗試。 */
+  /** 目前的失敗訊息，交給同一關的下一次對話。 */
   lastFailure: string | null;
 }
 
@@ -57,12 +70,16 @@ export interface SessionInput {
   station: string;
   attempt: number;
   checks: string[];
+  writable: string[];
+  except: string[];
   prompt: string;
 }
 
 export interface SessionOutcome {
   costUsd: number;
   turns: number;
+  gateCalls: number;
+  deniedWrites: number;
   /** 對話沒有正常結束（逾時、SDK 錯誤、超過輪數或預算）時的說明。 */
   error: string | null;
 }
@@ -89,11 +106,14 @@ export const BOUNDS = "bounds";
 /** 對話本身沒有正常結束。 */
 export const SESSION = "session";
 
-export function initialState(id: string): TaskState {
+const NO_SESSION: SessionOutcome = { costUsd: 0, turns: 0, gateCalls: 0, deniedWrites: 0, error: null };
+
+export function initialState(id: string, pipeline: string[]): TaskState {
   return {
     id,
     status: "running",
     stopReason: null,
+    pipeline,
     stationIndex: 0,
     attempts: [],
     countFrom: 0,
@@ -103,13 +123,31 @@ export function initialState(id: string): TaskState {
   };
 }
 
-/** 路徑（相對於 repo 根目錄）是否落在任何一個允許的 glob 內。跳出根目錄的路徑一律不允許。 */
-export function isWritable(file: string, globs: readonly string[]): boolean {
+/** 從任務需求裡讀出級別（一行「級別：中」），回傳該級別要跑的關卡。 */
+export function parseLevel(taskMarkdown: string, levels: Record<string, string[]>): string[] {
+  const level = /^級別[:：]\s*(\S+)\s*$/m.exec(taskMarkdown)?.[1];
+  const available = Object.keys(levels).join("、");
+  if (level === undefined) {
+    throw new Error(`任務需求裡沒有標明級別。請加上一行「級別：」，可用的級別：${available}`);
+  }
+  const pipeline = levels[level];
+  if (pipeline === undefined) {
+    throw new Error(`沒有「${level}」這個級別。可用的級別：${available}`);
+  }
+  return pipeline;
+}
+
+/**
+ * 路徑（相對於 repo 根目錄）是否落在允許的 glob 內、且不在排除的 glob 內。
+ * 跳出根目錄的路徑一律不允許。
+ */
+export function isWritable(file: string, globs: readonly string[], except: readonly string[] = []): boolean {
   const normalized = path.normalize(file);
   if (path.isAbsolute(normalized) || normalized.startsWith("..")) {
     return false;
   }
-  return globs.some((glob) => path.matchesGlob(normalized, glob));
+  const matches = (glob: string): boolean => path.matchesGlob(normalized, glob);
+  return globs.some(matches) && !except.some(matches);
 }
 
 /** 把 gate 的輸出轉成檢查結果。通過與否只看結束碼；失敗時從輸出找出是哪一項。 */
@@ -141,7 +179,7 @@ export function stopReason(state: TaskState, station: string, limits: Limits): s
   return null;
 }
 
-/** 一次對話收到的全部內容：專案規則、該關合約、需求、上次的失敗訊息。 */
+/** 一次對話收到的全部內容：專案規則、該關合約、需求、目前的失敗訊息。 */
 export function buildPrompt(parts: {
   projectRules: string;
   contract: string;
@@ -154,9 +192,13 @@ export function buildPrompt(parts: {
     `# 任務需求\n\n${parts.requirement.trim()}`,
   ];
   if (parts.lastFailure !== null) {
-    sections.push(`# 上一次嘗試的失敗訊息\n\n工作目錄保留了上一次的改動。請從這個失敗繼續修正。\n\n${parts.lastFailure}`);
+    sections.push(`# 目前的檢查結果\n\n這一關的檢查目前失敗如下。工作目錄是最新的狀態，請從這裡開始修正。\n\n${parts.lastFailure}`);
   }
   return sections.join("\n\n---\n\n");
+}
+
+function describe(outcome: CheckOutcome): string {
+  return `FAIL ${String(outcome.failedCheck)}\n${outcome.detail}`;
 }
 
 export async function runTask(
@@ -173,7 +215,7 @@ export async function runTask(
   };
 
   for (;;) {
-    const station = config.pipeline[state.stationIndex];
+    const station = state.pipeline[state.stationIndex];
     if (station === undefined) {
       return finish("done", null);
     }
@@ -188,27 +230,48 @@ export async function runTask(
 
     const attempt = state.attempts.filter((entry) => entry.station === station).length + 1;
     const startedAt = deps.now();
-    const session = await deps.runSession({
-      station,
-      attempt,
-      checks: stationConfig.checks,
-      prompt: buildPrompt({
-        projectRules: task.projectRules,
-        contract: deps.readContract(stationConfig.contract),
-        requirement: task.requirement,
-        lastFailure: state.lastFailure,
-      }),
-    });
+    let session = NO_SESSION;
+    let outcome: CheckOutcome | null = null;
 
-    const allowed = [...config.writable, ...config.orchestratorOwned];
-    const outside = deps.changedFiles().filter((file) => !isWritable(file, allowed));
-    let outcome: CheckOutcome;
-    if (outside.length > 0) {
-      outcome = { failedCheck: BOUNDS, detail: `改到了可寫範圍以外的檔案：\n${outside.join("\n")}` };
-    } else if (session.error !== null) {
-      outcome = { failedCheck: SESSION, detail: session.error };
-    } else {
-      outcome = await deps.runChecks(stationConfig.checks);
+    // 這一關剛開始、而且它的工作只是讓檢查通過：先跑檢查，已經通過就不開對話。
+    if (stationConfig.skipIfPassing && state.lastFailure === null) {
+      const before = await deps.runChecks(stationConfig.checks);
+      if (before.failedCheck === null) {
+        outcome = before;
+      } else {
+        state = { ...state, lastFailure: describe(before) };
+      }
+    }
+    const skipped = outcome !== null;
+
+    if (outcome === null) {
+      session = await deps.runSession({
+        station,
+        attempt,
+        checks: stationConfig.checks,
+        writable: stationConfig.writable,
+        except: stationConfig.except,
+        prompt: buildPrompt({
+          projectRules: task.projectRules,
+          contract: deps.readContract(stationConfig.contract),
+          requirement: task.requirement,
+          lastFailure: state.lastFailure,
+        }),
+      });
+      const outside = deps
+        .changedFiles()
+        .filter(
+          (file) =>
+            !isWritable(file, stationConfig.writable, stationConfig.except) &&
+            !isWritable(file, config.orchestratorOwned),
+        );
+      if (outside.length > 0) {
+        outcome = { failedCheck: BOUNDS, detail: `改到了這一關可寫範圍以外的檔案：\n${outside.join("\n")}` };
+      } else if (session.error !== null) {
+        outcome = { failedCheck: SESSION, detail: session.error };
+      } else {
+        outcome = await deps.runChecks(stationConfig.checks);
+      }
     }
 
     const durationMs = deps.now() - startedAt;
@@ -216,22 +279,25 @@ export async function runTask(
       station,
       attempt,
       failedCheck: outcome.failedCheck,
+      skipped,
       costUsd: session.costUsd,
       turns: session.turns,
       durationMs,
+      gateCalls: session.gateCalls,
+      deniedWrites: session.deniedWrites,
     };
     state = {
       ...state,
       attempts: [...state.attempts, record],
       costUsd: state.costUsd + session.costUsd,
       elapsedMs: state.elapsedMs + durationMs,
-      lastFailure: outcome.failedCheck === null ? null : `FAIL ${outcome.failedCheck}\n${outcome.detail}`,
+      lastFailure: outcome.failedCheck === null ? null : describe(outcome),
     };
 
     if (outcome.failedCheck === null) {
       state = { ...state, stationIndex: state.stationIndex + 1 };
       deps.saveState(state);
-      deps.commit(`[${state.id}] ${station} 通過`);
+      deps.commit(`[${state.id}] ${station} 通過${skipped ? "（檢查已通過，未開對話）" : ""}`);
       continue;
     }
 

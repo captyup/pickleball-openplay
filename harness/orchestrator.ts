@@ -3,14 +3,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from "node:path";
 import { promisify } from "node:util";
 import { readJson, ROOT } from "./lib.ts";
-import { initialState, isWritable, parseGateOutput, runTask } from "./pipeline.ts";
+import { initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
 import type { Deps, PipelineConfig, TaskState } from "./pipeline.ts";
 import { createSessionRunner } from "./session.ts";
 
 // 編排器的入口：一支普通程式，不是 LLM。
 // 用法：node harness/orchestrator.ts <任務編號> [--resume]
 //
-// 任務需求寫在 harness/tasks/<任務編號>/task.md。
+// 任務需求寫在 harness/tasks/<任務編號>/task.md，裡面要有一行「級別：小」或「級別：中」。
 // 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
 // 任務停止（status 為 stopped）後要加 --resume 才會繼續，重試次數重新起算。
 
@@ -53,7 +53,18 @@ if (!existsSync(taskFile)) {
   process.exit(2);
 }
 
-let state = existsSync(stateFile) ? (JSON.parse(readFileSync(stateFile, "utf8")) as TaskState) : initialState(taskId);
+const requirement = readFileSync(taskFile, "utf8");
+let state: TaskState;
+if (existsSync(stateFile)) {
+  state = JSON.parse(readFileSync(stateFile, "utf8")) as TaskState;
+} else {
+  try {
+    state = initialState(taskId, parseLevel(requirement, config.levels));
+  } catch (cause) {
+    console.error(cause instanceof Error ? cause.message : String(cause));
+    process.exit(2);
+  }
+}
 if (state.status === "done") {
   console.log(`任務 ${taskId} 已經完成。`);
   process.exit(0);
@@ -83,7 +94,11 @@ const deps: Deps = {
   runSession: async (input) => {
     console.log(`▶ ${input.station} 第 ${String(input.attempt)} 次嘗試`);
     const outcome = await createSessionRunner(config, runChecks)(input);
-    console.log(`  對話結束：${String(outcome.turns)} 輪、${outcome.costUsd.toFixed(2)} 美元${outcome.error === null ? "" : `、${outcome.error}`}`);
+    console.log(
+      `  對話結束：${String(outcome.turns)} 輪、${outcome.costUsd.toFixed(2)} 美元、` +
+        `run_gate ${String(outcome.gateCalls)} 次、被拒寫入 ${String(outcome.deniedWrites)} 次` +
+        (outcome.error === null ? "" : `、${outcome.error}`),
+    );
     return outcome;
   },
   runChecks: async (checks) => {
@@ -110,7 +125,7 @@ const deps: Deps = {
 };
 
 const task = {
-  requirement: readFileSync(taskFile, "utf8"),
+  requirement,
   projectRules: readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8"),
 };
 const final = await runTask(task, config, state, deps);

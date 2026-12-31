@@ -18,6 +18,20 @@ const SRC = "packages/core/src/__selftest__.ts";
 const TEST = "packages/core/src/__selftest__.test.ts";
 const TEST_HEAD = 'import { expect, it } from "vitest";\n';
 
+// 複雜度 7 的函式：六個 if 加一。
+const GRADE = [
+  "export function grade(score: number): string {",
+  '  if (score > 90) return "A";',
+  '  if (score > 80) return "B";',
+  '  if (score > 70) return "C";',
+  '  if (score > 60) return "D";',
+  '  if (score > 50) return "E";',
+  '  if (score > 40) return "F";',
+  '  return "G";',
+  "}",
+  "",
+].join("\n");
+
 const CASES: Case[] = [
   {
     expect: "ruler",
@@ -55,22 +69,17 @@ const CASES: Case[] = [
     files: { [SRC]: "export function untested(flag: boolean): number {\n  return flag ? 1 : 2;\n}\n" },
   },
   {
+    // 不需要覆蓋率報告：只看複雜度。
+    expect: "complexity",
+    only: "complexity",
+    files: { [SRC]: GRADE },
+  },
+  {
     // 覆蓋率 100% 但複雜度 7：coverage 會過，crap 要擋下來。
     expect: "crap",
     only: "test,coverage,crap",
     files: {
-      [SRC]: [
-        "export function grade(score: number): string {",
-        '  if (score > 90) return "A";',
-        '  if (score > 80) return "B";',
-        '  if (score > 70) return "C";',
-        '  if (score > 60) return "D";',
-        '  if (score > 50) return "E";',
-        '  if (score > 40) return "F";',
-        '  return "G";',
-        "}",
-        "",
-      ].join("\n"),
+      [SRC]: GRADE,
       [TEST]: [
         TEST_HEAD,
         'import { grade } from "./__selftest__.ts";',

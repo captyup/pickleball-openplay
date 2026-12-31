@@ -9,17 +9,32 @@
     "sessionBudgetUsd": 2,
     "sessionMinutes": 15
   },
-  "writable": ["packages/*/src/**", "apps/*/src/**"],
   "orchestratorOwned": ["harness/tasks/**", "harness/failures/**"],
-  "pipeline": ["writer", "strengthener"],
+  "levels": {
+    "小": ["writer", "cleaner"],
+    "中": ["writer", "cleaner", "strengthener"]
+  },
   "stations": {
     "writer": {
       "contract": "harness/stations/writer.md",
-      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test"]
+      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test"],
+      "writable": ["packages/*/src/**", "apps/*/src/**"],
+      "except": [],
+      "skipIfPassing": false
+    },
+    "cleaner": {
+      "contract": "harness/stations/cleaner.md",
+      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "complexity", "test"],
+      "writable": ["packages/*/src/**", "apps/*/src/**"],
+      "except": ["**/*.test.ts", "**/*.test.tsx"],
+      "skipIfPassing": true
     },
     "strengthener": {
       "contract": "harness/stations/strengthener.md",
-      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test", "coverage", "crap", "mutation"]
+      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "complexity", "test", "coverage", "crap", "mutation"],
+      "writable": ["packages/*/src/**", "apps/*/src/**"],
+      "except": [],
+      "skipIfPassing": true
     }
   }
 }

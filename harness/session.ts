@@ -16,29 +16,36 @@ const BUILT_IN_TOOLS = ["Read", "Edit", "Write", "Grep", "Glob"];
 const GATE_TOOL = "mcp__harness__run_gate";
 
 export function createSessionRunner(config: PipelineConfig, runChecks: Deps["runChecks"]): Deps["runSession"] {
-  // 每一次寫入都先經過這裡；不在可寫範圍內就拒絕。
-  const guard: HookCallback = (input) => {
-    const { tool_input: toolInput, hook_event_name: hookEventName } = input as PreToolUseHookInput;
-    const filePath = (toolInput as { file_path?: unknown }).file_path;
-    const relative = typeof filePath === "string" ? path.relative(ROOT, path.resolve(ROOT, filePath)) : "";
-    const allowed = relative !== "" && isWritable(relative, config.writable);
-    return Promise.resolve({
-      hookSpecificOutput: {
-        hookEventName,
-        permissionDecision: allowed ? "allow" : "deny",
-        permissionDecisionReason: allowed
-          ? "在這一關的可寫範圍內"
-          : `不在這一關的可寫範圍內。可寫的路徑：${config.writable.join("、")}`,
-      },
-    });
-  };
+  return async ({ checks, writable, except, prompt }) => {
+    let gateCalls = 0;
+    let deniedWrites = 0;
 
-  return async ({ checks, prompt }) => {
+    // 每一次寫入都先經過這裡；不在這一關的可寫範圍內就拒絕。
+    const guard: HookCallback = (input) => {
+      const { tool_input: toolInput, hook_event_name: hookEventName } = input as PreToolUseHookInput;
+      const filePath = (toolInput as { file_path?: unknown }).file_path;
+      const relative = typeof filePath === "string" ? path.relative(ROOT, path.resolve(ROOT, filePath)) : "";
+      const allowed = relative !== "" && isWritable(relative, writable, except);
+      if (!allowed) {
+        deniedWrites += 1;
+      }
+      return Promise.resolve({
+        hookSpecificOutput: {
+          hookEventName,
+          permissionDecision: allowed ? "allow" : "deny",
+          permissionDecisionReason: allowed
+            ? "在這一關的可寫範圍內"
+            : `不在這一關的可寫範圍內。可寫：${writable.join("、")}；不可寫：${except.join("、") || "（無）"}`,
+        },
+      });
+    };
+
     const gateTool = tool(
       "run_gate",
       "執行這一關的全部檢查並回傳結果。回傳 GATE PASS 才算通過；失敗時回傳失敗的檢查名稱與訊息。",
       {},
       async () => {
+        gateCalls += 1;
         const outcome = await runChecks(checks);
         const text = outcome.failedCheck === null ? "GATE PASS" : `FAIL ${outcome.failedCheck}\n${outcome.detail}`;
         return { content: [{ type: "text", text }] };
@@ -85,6 +92,6 @@ export function createSessionRunner(config: PipelineConfig, runChecks: Deps["run
     } finally {
       clearTimeout(timer);
     }
-    return { costUsd, turns, error };
+    return { costUsd, turns, gateCalls, deniedWrites, error };
   };
 }
