@@ -4,11 +4,13 @@
   "CLAUDE.md": "9a16efdfef2b000e17451a859e984e55cd07b0029554f5bd0a0d3b889305e41c",
   "apps/api/tsconfig.json": "e2be14fa0157d1a5d53697fdc236d4812cb7799a11218ecd7080ed0a4855af59",
   "apps/api/vitest.config.ts": "eae3427f82d9839477cdee2e059e68f39475cbf9bb6f3e128aacf5fe64c18294",
-  "apps/web/tsconfig.json": "c2957b1281e20f14ca1e73e52725e416392c64b3b00349ece792e8ba41835c3e",
+  "apps/web/tsconfig.json": "592a29e5c3690e8ccb6a9a4196e155750b7b9d877da05d67a90b8bcaf45f4e95",
+  "apps/web/vitest.config.ts": "119dba5009df0a1c00ce33874a9f0d563aad3c49eef3a12cc6732b26dc580ec2",
+  "apps/web/vitest.setup.ts": "0f336fe78380a074d567f58c1341ae2709e05c5ec4845980a7d1bdc62d9b116e",
   "eslint.config.js": "3ca97e4b085337447aa0436af6249af63607942d9bf8fac24a4c2639d1533779",
   "harness/config/dependency-cruiser.cjs": "f7b66f6b4f1d5532d64e5d100ab4956068cc45fcf0cacd2f7d667a75352d0a42",
   "harness/config/escape-patterns.json": "d9ada5d12ff99ddd2126a53f906702e6619af0d533fe1d2a235ab5963f6e4f69",
-  "harness/config/protected-paths.json": "d1e629659428d738685d1393bc27ef3cdf6476fcd94d4ff7f0eb65bd7c20281c",
+  "harness/config/protected-paths.json": "5a9c13fad5d13127e15477e4cc3212c50bd7a36508aab2d2c1792778a928ac1f",
   "harness/config/stations.json": "ac3379cbc6ebfe38dc6fcc54624de0f2b3a5970a14f0b8a4324e6a6ff6981726",
   "harness/config/stryker.core.json": "f7fbb9cb0f680696ff5b67264a8202f36ee1eac83df230902e23071dc57ecb0d",
   "harness/config/thresholds.json": "7babfe3643e7dd264cda63aeb5384c6bba2c5abd4fdcc8fcf93d96561f022aed",
@@ -30,8 +32,8 @@
   "harness/session.ts": "de116903cf95d18ebadc7dd77f53d071e3f22db3bba5a4e5e5099cbc2d073300",
   "harness/stations/cleaner.md": "6f9b54a8ebf19013b37519afc7b16b1c2c7cf7849b9f6f93e50dcac11908d53b",
   "harness/stations/spec.md": "c55e5cb2df4a4f0600648f1b001cc5981eb061e1c04ef8a50d8c95e10fa49a28",
-  "harness/stations/strengthener.md": "a3755a2641952fa7d0ef2dc2f67111dd590281a53ee2d79378c6564f28fd1da2",
-  "harness/stations/writer.md": "961cbadcf430e56096ddd4e84ac04e9fb204099ab83176a32cbcc3fc830d6c61",
+  "harness/stations/strengthener.md": "1c7f8d39b7cbd9371243197a7bb0f030619f7cc505264795288369cbf80bd1b5",
+  "harness/stations/writer.md": "a46433266f90d1958d70be562c2a5fc87d9024c988e27b96c8788546785e9c53",
   "harness/status.ts": "43be7a399c59ebaad79f872a9a69c0f29b45fbea6829540fa1190014c88d5526",
   "harness/tsconfig.json": "7138d495fd7452de5c7307828291a77a3b330db20f9432b91242569afe92327b",
   "harness/vitest.config.ts": "a06a0b85360f7820753fa49159f5ff5c8b25be4b8e7c89c4ba56dd4c128c5a54",
@@ -41,5 +43,5 @@
   "pnpm-workspace.yaml": "27bbcbd26a41a679ea2d05ab90da3e613580d554fbd05767549be325986b0f0c",
   "tsconfig.base.json": "be72d544f69bdba86b0ef5beb71dd40169eadacb3804cc320c27a75826e85288",
   "tsconfig.json": "8e3f1144021bb4bb2506967839b2e56fe9b45ba00aa0a63351584f3f70b86ae8",
-  "vitest.config.ts": "0e6872c2fca7c9046bdfbc7f2f633c92aa56311ce9af673b088e8f7dfb188e20"
+  "vitest.config.ts": "48dcc0b370411a66626300002d82fd56fdbd23fbb692694e0581f3c96404b58d"
 }
