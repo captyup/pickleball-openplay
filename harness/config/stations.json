@@ -1,0 +1,25 @@
+{
+  "model": "claude-sonnet-5-6",
+  "limits": {
+    "attemptsPerStation": 3,
+    "sameCheckInARow": 2,
+    "taskBudgetUsd": 10,
+    "taskMinutes": 60,
+    "sessionTurns": 30,
+    "sessionBudgetUsd": 2,
+    "sessionMinutes": 15
+  },
+  "writable": ["packages/*/src/**", "apps/*/src/**"],
+  "orchestratorOwned": ["harness/tasks/**", "harness/failures/**"],
+  "pipeline": ["writer", "strengthener"],
+  "stations": {
+    "writer": {
+      "contract": "harness/stations/writer.md",
+      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test"]
+    },
+    "strengthener": {
+      "contract": "harness/stations/strengthener.md",
+      "checks": ["ruler", "escape", "typecheck", "lint", "deps", "test", "coverage", "crap", "mutation"]
+    }
+  }
+}
