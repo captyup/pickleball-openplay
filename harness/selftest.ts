@@ -70,6 +70,19 @@ const CASES: Case[] = [
     files: { [SRC]: "export function untested(flag: boolean): number {\n  return flag ? 1 : 2;\n}\n" },
   },
   {
+    // 畫面測試失敗：對著跑起來的頁面找一個不存在的標題。
+    expect: "e2e",
+    only: "e2e",
+    files: {
+      "e2e/__selftest__.spec.ts":
+        'import { expect, test } from "@playwright/test";\n\n' +
+        'test("找不到的標題", async ({ page }) => {\n' +
+        '  await page.goto("/");\n' +
+        '  await expect(page.getByRole("heading", { name: "不存在的標題" })).toBeVisible({ timeout: 2000 });\n' +
+        "});\n",
+    },
+  },
+  {
     expect: "unit",
     only: "unit",
     files: { [TEST]: `${TEST_HEAD}it("會失敗的測試", () => {\n  expect(1).toBe(2);\n});\n` },

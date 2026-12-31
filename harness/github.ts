@@ -84,6 +84,9 @@ export function prBody(state: TaskState): string {
     ...(approved.length === 0
       ? []
       : ["", "## 人核准過的驗收測試", "", ...approved.map((file) => `- \`${file}\``)]),
+    ...(state.evidence.length === 0
+      ? []
+      : ["", "## QA 關留下的截圖", "", ...state.evidence.map((file) => `- \`${file}\``)]),
     ...(issue === null ? [] : ["", `Closes #${String(issue)}`]),
     "",
   ].join("\n");

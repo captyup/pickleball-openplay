@@ -24,6 +24,10 @@ export interface StationConfig {
   skipIfPassing: boolean;
   /** 這一關通過後停下來等人核准，核准後才進下一關。 */
   requiresApproval: boolean;
+  /** false：這一關不開對話，只由編排器跑檢查；沒通過就停止，交給人處理。 */
+  conversation: boolean;
+  /** 這一關通過後，把實際操作的證據（截圖）收進任務目錄。 */
+  evidence: boolean;
   /** 這一關一定要留下改動。對話結束後什麼都沒改就算失敗，免得「什麼都沒做」也通過檢查。 */
   mustChange: boolean;
 }
@@ -74,6 +78,8 @@ export interface TaskState {
   lastFailure: string | null;
   /** 人核准當下驗收測試每個檔案的雜湊值；之後每一關結束都要核對。還沒核准過時為 null。 */
   approvedHashes: Record<string, string> | null;
+  /** QA 關留下的證據檔案（相對於 repo 根目錄）。 */
+  evidence: string[];
 }
 
 export interface SessionInput {
@@ -105,6 +111,8 @@ export interface Deps {
   readContract(file: string): string;
   /** 相對於上一個 commit 有變動的檔案（含未追蹤的），路徑相對於 repo 根目錄。 */
   changedFiles(): string[];
+  /** 把這一關實際操作留下的證據收進任務目錄，回傳收進去的檔案。 */
+  collectEvidence(taskId: string): string[];
   /** 目前驗收測試每個檔案的雜湊值。 */
   hashAcceptance(): Record<string, string>;
   commit(message: string): void;
@@ -137,6 +145,7 @@ export function initialState(id: string, pipeline: string[]): TaskState {
     elapsedMs: 0,
     lastFailure: null,
     approvedHashes: null,
+    evidence: [],
   };
 }
 
@@ -281,8 +290,13 @@ export async function runTask(
     let session = NO_SESSION;
     let outcome: CheckOutcome | null = null;
 
+    // 不開對話的關卡：由編排器自己跑檢查，結果就是這一關的結果。
+    if (!stationConfig.conversation) {
+      outcome = await deps.runChecks(stationConfig.checks);
+    }
+
     // 這一關剛開始、而且它的工作只是讓檢查通過：先跑檢查，已經通過就不開對話。
-    if (stationConfig.skipIfPassing && state.lastFailure === null) {
+    if (outcome === null && stationConfig.skipIfPassing && state.lastFailure === null) {
       const before = await deps.runChecks(stationConfig.checks);
       if (before.failedCheck === null) {
         outcome = before;
@@ -353,9 +367,15 @@ export async function runTask(
 
     if (outcome.failedCheck === null) {
       const awaiting = stationConfig.requiresApproval;
-      state = { ...state, stationIndex: state.stationIndex + 1, status: awaiting ? "awaiting-approval" : "running" };
+      state = {
+        ...state,
+        stationIndex: state.stationIndex + 1,
+        status: awaiting ? "awaiting-approval" : "running",
+        evidence: stationConfig.evidence ? [...state.evidence, ...deps.collectEvidence(state.id)] : state.evidence,
+      };
       deps.saveState(state);
-      deps.commit(`[${state.id}] ${station} 通過${skipped ? "（檢查已通過，未開對話）" : ""}`);
+      const how = !stationConfig.conversation ? "（由編排器執行，不開對話）" : skipped ? "（檢查已通過，未開對話）" : "";
+      deps.commit(`[${state.id}] ${station} 通過${how}`);
       if (awaiting) {
         return state;
       }
@@ -366,6 +386,10 @@ export async function runTask(
     deps.logFailure({ task: state.id, station, attempt, check: outcome.failedCheck, detail: outcome.detail });
     if (outcome.failedCheck === BOUNDS || outcome.failedCheck === TAMPERED) {
       return finish("stopped", outcome.detail);
+    }
+    if (!stationConfig.conversation) {
+      // 沒有 agent 可以修：停下來，把失敗訊息留在狀態檔給人看。
+      return finish("stopped", `「${station}」沒有通過：${outcome.failedCheck}`);
     }
     deps.saveState(state);
   }

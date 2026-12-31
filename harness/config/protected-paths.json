@@ -5,6 +5,7 @@
     "CLAUDE.md",
     "eslint.config.js",
     "vitest.config.ts",
+    "playwright.config.ts",
     "tsconfig.json",
     "tsconfig.base.json",
     "pnpm-workspace.yaml",
