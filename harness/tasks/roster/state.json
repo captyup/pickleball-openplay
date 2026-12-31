@@ -1,6 +1,6 @@
 {
   "id": "roster",
-  "status": "running",
+  "status": "done",
   "stopReason": null,
   "pipeline": [
     "spec",
