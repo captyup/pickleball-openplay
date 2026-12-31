@@ -1,7 +1,7 @@
 {
   "id": "roster",
-  "status": "stopped",
-  "stopReason": "「strengthener」連續 2 次失敗在同一項檢查：crap",
+  "status": "running",
+  "stopReason": null,
   "pipeline": [
     "spec",
     "writer",
@@ -9,7 +9,7 @@
     "strengthener",
     "qa"
   ],
-  "stationIndex": 3,
+  "stationIndex": 4,
   "attempts": [
     {
       "station": "spec",
@@ -65,12 +65,23 @@
       "durationMs": 52572,
       "gateCalls": 1,
       "deniedWrites": 0
+    },
+    {
+      "station": "strengthener",
+      "attempt": 3,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.1927274,
+      "turns": 11,
+      "durationMs": 65917,
+      "gateCalls": 1,
+      "deniedWrites": 0
     }
   ],
-  "countFrom": 0,
-  "costUsd": 0.9297829000000001,
-  "elapsedMs": 1026041,
-  "lastFailure": "FAIL crap\nPASS ruler\nPASS escape\nPASS typecheck\nPASS lint\nPASS deps\nPASS complexity\nPASS test\nPASS coverage\nFAIL crap\napps/web/src/app.tsx:7 Function 'App'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6\napps/web/src/app.tsx:13 Function 'handleSubmit'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6\napps/web/src/roster.ts:10 Function 'addPlayer'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6",
+  "countFrom": 5,
+  "costUsd": 1.1225103,
+  "elapsedMs": 1091958,
+  "lastFailure": null,
   "approvedHashes": {
     "e2e/home.spec.ts": "82a09af54e26519651c68e772cb84050ffc46892dcaf180de0020c3255793213",
     "e2e/roster.spec.ts": "94edf0f1a6d35499723405378ea300ce2eea3d7668594d500cae41b128c78a1a",
