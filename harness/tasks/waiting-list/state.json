@@ -1,0 +1,65 @@
+{
+  "id": "waiting-list",
+  "status": "done",
+  "stopReason": null,
+  "pipeline": [
+    "spec",
+    "writer",
+    "cleaner",
+    "strengthener"
+  ],
+  "stationIndex": 4,
+  "attempts": [
+    {
+      "station": "spec",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.22506589999999999,
+      "turns": 12,
+      "durationMs": 37031,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    },
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.18285679999999999,
+      "turns": 9,
+      "durationMs": 35066,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    },
+    {
+      "station": "cleaner",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": true,
+      "costUsd": 0,
+      "turns": 0,
+      "durationMs": 9792,
+      "gateCalls": 0,
+      "deniedWrites": 0
+    },
+    {
+      "station": "strengthener",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": true,
+      "costUsd": 0,
+      "turns": 0,
+      "durationMs": 14710,
+      "gateCalls": 0,
+      "deniedWrites": 0
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.40792269999999997,
+  "elapsedMs": 96599,
+  "lastFailure": null,
+  "approvedHashes": {
+    "packages/core/acceptance/waiting-list.test.ts": "40a2c28064976aeb0a862bf988d1f1a96caad4dddb20187a9ff762f4e60969c3"
+  }
+}
