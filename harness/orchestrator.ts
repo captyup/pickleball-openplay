@@ -232,6 +232,18 @@ const deps: Deps = {
   readContract: (file) => readFileSync(path.join(ROOT, file), "utf8"),
   changedFiles,
   hashAcceptance: () => hashAcceptance(config.acceptance),
+  collectEvidence: (id) => {
+    // Playwright 每個測試結束時留一張截圖在 reports/e2e/<測試名稱>/；收進任務目錄，跟著 PR 一起給人看。
+    const target = path.join("harness/tasks", id, "qa");
+    mkdirSync(path.join(ROOT, target), { recursive: true });
+    return globSync("reports/e2e/*/test-finished-*.png", { cwd: ROOT })
+      .sort()
+      .map((shot) => {
+        const file = path.join(target, `${path.basename(path.dirname(shot))}.png`);
+        copyFileSync(path.join(ROOT, shot), path.join(ROOT, file));
+        return file;
+      });
+  },
   commit: (message) => {
     git("add", "-A");
     git("commit", "-q", "-m", message);

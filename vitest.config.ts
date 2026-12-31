@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    projects: ["packages/core", "apps/api", "harness"],
+    projects: ["packages/core", "apps/api", "apps/web", "harness"],
     coverage: {
       provider: "istanbul",
       reporter: ["json", "text-summary"],

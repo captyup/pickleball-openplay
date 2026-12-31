@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { globSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import path from "node:path";
 import { coverage } from "./gates/coverage.ts";
 import { complexity, crap } from "./gates/crap.ts";
@@ -30,6 +31,39 @@ function test(): Result {
 }
 
 const ACCEPTANCE_TESTS = ["packages/*/acceptance/**/*.test.ts", "apps/*/acceptance/**/*.test.ts"];
+const E2E_TESTS = ["e2e/**/*.spec.ts"];
+
+function e2eFiles(): string[] {
+  return E2E_TESTS.flatMap((pattern) => globSync(pattern, { cwd: ROOT }));
+}
+
+/** 找一個目前沒人用的埠號，讓多個任務可以同時跑畫面測試。 */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, () => {
+      const address = server.address();
+      server.close(() => {
+        if (address === null || typeof address === "string") {
+          reject(new Error("拿不到可用的埠號"));
+        } else {
+          resolve(address.port);
+        }
+      });
+    });
+  });
+}
+
+/** 畫面測試：把 apps/web 跑起來，用瀏覽器照 e2e/ 的腳本操作。沒有腳本時直接通過。 */
+async function e2e(extraArgs: string[] = []): Promise<Result> {
+  if (e2eFiles().length === 0) {
+    return { ok: true, detail: "" };
+  }
+  rmSync(path.join(ROOT, "reports/e2e"), { recursive: true, force: true });
+  process.env["E2E_PORT"] = String(await freePort());
+  return sh(bin("playwright"), ["test", ...extraArgs]);
+}
 
 /** 既有的單元測試（不含驗收測試）仍然通過。 */
 function unit(): Result {
@@ -37,16 +71,17 @@ function unit(): Result {
 }
 
 /**
- * 驗收測試在實作前必須是失敗的：有驗收測試，而且執行結果不是全部通過。
+ * 驗收測試與畫面測試在實作前必須是失敗的：至少有一種，而且執行結果不是全部通過。
  * 失敗的原因對不對（斷言失敗還是 import 不到）程式分不出來，由人在核准時判斷。
  */
-function acceptanceRed(): Result {
+async function acceptanceRed(): Promise<Result> {
   const files = acceptanceFiles();
-  if (files.length === 0) {
-    return { ok: false, detail: `沒有驗收測試。請放在 ${ACCEPTANCE_TESTS.join(" 或 ")}` };
+  if (files.length === 0 && e2eFiles().length === 0) {
+    return { ok: false, detail: `沒有驗收測試。請放在 ${[...ACCEPTANCE_TESTS, ...E2E_TESTS].join(" 或 ")}` };
   }
-  const run = sh(bin("vitest"), ["run", ...files]);
-  if (run.ok) {
+  // 只要知道「有沒有失敗」，所以畫面測試遇到第一個失敗就停（-x），不必等每個測試各自逾時。
+  const red = (files.length > 0 && !sh(bin("vitest"), ["run", ...files]).ok) || !(await e2e(["-x"])).ok;
+  if (!red) {
     return { ok: false, detail: "驗收測試在實作之前就全部通過了。它們必須先失敗，才證明真的在驗證還沒做的東西。" };
   }
   return { ok: true, detail: "" };
@@ -69,7 +104,7 @@ interface LintFile {
  * 所以跟「實作還不存在」無關的 lint 錯誤必須在規格員這一關就修掉，否則後面會卡死。
  */
 function acceptanceLint(): Result {
-  const files = acceptanceFiles();
+  const files = [...acceptanceFiles(), ...e2eFiles()];
   if (files.length === 0) {
     return { ok: true, detail: "" };
   }
@@ -100,6 +135,7 @@ const CHECKS: Record<string, () => Result | Promise<Result>> = {
   coverage,
   crap,
   mutation,
+  e2e: () => e2e(),
 };
 
 // 只給特定關卡用的檢查，不在預設的完整檢查裡；用 --only 指名才會跑。

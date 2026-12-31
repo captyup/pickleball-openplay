@@ -29,6 +29,8 @@ const CONFIG: PipelineConfig = {
       skipIfPassing: false,
       requiresApproval: true,
       mustChange: true,
+      conversation: true,
+      evidence: false,
     },
     writer: {
       contract: "writer.md",
@@ -38,6 +40,8 @@ const CONFIG: PipelineConfig = {
       skipIfPassing: false,
       requiresApproval: false,
       mustChange: true,
+      conversation: true,
+      evidence: false,
     },
     cleaner: {
       contract: "cleaner.md",
@@ -47,6 +51,8 @@ const CONFIG: PipelineConfig = {
       skipIfPassing: true,
       requiresApproval: false,
       mustChange: false,
+      conversation: true,
+      evidence: false,
     },
     strengthener: {
       contract: "strengthener.md",
@@ -56,6 +62,19 @@ const CONFIG: PipelineConfig = {
       skipIfPassing: false,
       requiresApproval: false,
       mustChange: false,
+      conversation: true,
+      evidence: false,
+    },
+    qa: {
+      contract: "",
+      checks: ["e2e"],
+      writable: [],
+      except: [],
+      skipIfPassing: false,
+      requiresApproval: false,
+      mustChange: false,
+      conversation: false,
+      evidence: true,
     },
   },
 };
@@ -100,6 +119,7 @@ function fake(script: {
     },
     readContract: (file) => `合約：${file}`,
     changedFiles: () => script.changed?.[sessions.length - 1] ?? ["packages/core/src/teams.ts", "harness/tasks/t1/state.json"],
+    collectEvidence: (taskId) => [`harness/tasks/${taskId}/qa/home.png`],
     hashAcceptance: () => script.hashes?.[sessions.length - 1] ?? (sessions.length === 0 ? script.hashesBefore : undefined) ?? HASHES,
     commit: (message) => {
       commits.push(message);
@@ -530,5 +550,35 @@ describe("runTask", () => {
 
     expect(state.status).toBe("done");
     expect(state.attempts.map(({ failedCheck }) => failedCheck)).toEqual([null]);
+  });
+  it("不開對話的關卡由編排器跑檢查，通過後收下證據", async () => {
+    const world = fake({});
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer", "qa"]), world.deps);
+
+    expect(state.status).toBe("done");
+    expect(world.sessions.map(({ station }) => station)).toEqual(["writer"]);
+    expect(world.checksRun.at(-1)).toEqual(["e2e"]);
+    expect(state.evidence).toEqual(["harness/tasks/t1/qa/home.png"]);
+    expect(state.attempts.at(-1)).toMatchObject({ station: "qa", failedCheck: null, skipped: true, turns: 0 });
+    expect(world.commits).toEqual(["[t1] writer 通過", "[t1] qa 通過（由編排器執行，不開對話）"]);
+  });
+
+  it("不開對話的關卡沒通過就停止：不重試、不收證據", async () => {
+    const world = fake({ checks: [PASS, fail("e2e")] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer", "qa"]), world.deps);
+
+    expect(state.status).toBe("stopped");
+    expect(state.stopReason).toBe("「qa」沒有通過：e2e");
+    expect(state.lastFailure).toContain("e2e 的錯誤訊息");
+    expect(state.evidence).toEqual([]);
+    expect(state.attempts.filter(({ station }) => station === "qa")).toHaveLength(1);
+    expect(world.failures).toEqual([{ station: "qa", attempt: 1, check: "e2e" }]);
+  });
+
+  it("step 模式下，不開對話的關卡會跟在前一關後面一起跑完", async () => {
+    const world = fake({});
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer", "qa"]), world.deps, { step: true });
+
+    expect(state.status).toBe("done");
   });
 });
