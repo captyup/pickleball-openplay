@@ -56,13 +56,13 @@ function freePort(): Promise<number> {
 }
 
 /** 畫面測試：把 apps/web 跑起來，用瀏覽器照 e2e/ 的腳本操作。沒有腳本時直接通過。 */
-async function e2e(): Promise<Result> {
+async function e2e(extraArgs: string[] = []): Promise<Result> {
   if (e2eFiles().length === 0) {
     return { ok: true, detail: "" };
   }
   rmSync(path.join(ROOT, "reports/e2e"), { recursive: true, force: true });
   process.env["E2E_PORT"] = String(await freePort());
-  return sh(bin("playwright"), ["test"]);
+  return sh(bin("playwright"), ["test", ...extraArgs]);
 }
 
 /** 既有的單元測試（不含驗收測試）仍然通過。 */
@@ -79,7 +79,8 @@ async function acceptanceRed(): Promise<Result> {
   if (files.length === 0 && e2eFiles().length === 0) {
     return { ok: false, detail: `沒有驗收測試。請放在 ${[...ACCEPTANCE_TESTS, ...E2E_TESTS].join(" 或 ")}` };
   }
-  const red = (files.length > 0 && !sh(bin("vitest"), ["run", ...files]).ok) || !(await e2e()).ok;
+  // 只要知道「有沒有失敗」，所以畫面測試遇到第一個失敗就停（-x），不必等每個測試各自逾時。
+  const red = (files.length > 0 && !sh(bin("vitest"), ["run", ...files]).ok) || !(await e2e(["-x"])).ok;
   if (!red) {
     return { ok: false, detail: "驗收測試在實作之前就全部通過了。它們必須先失敗，才證明真的在驗證還沒做的東西。" };
   }
@@ -134,7 +135,7 @@ const CHECKS: Record<string, () => Result | Promise<Result>> = {
   coverage,
   crap,
   mutation,
-  e2e,
+  e2e: () => e2e(),
 };
 
 // 只給特定關卡用的檢查，不在預設的完整檢查裡；用 --only 指名才會跑。
