@@ -12,6 +12,7 @@
     "packages/*/vitest.config.ts",
     "packages/*/tsconfig.json",
     "apps/*/vitest.config.ts",
+    "apps/*/vitest.setup.ts",
     "apps/*/tsconfig.json"
   ],
   "exclude": [
