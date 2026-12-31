@@ -1,7 +1,7 @@
 {
   "id": "roster",
-  "status": "running",
-  "stopReason": null,
+  "status": "stopped",
+  "stopReason": "「strengthener」連續 2 次失敗在同一項檢查：crap",
   "pipeline": [
     "spec",
     "writer",
@@ -43,12 +43,34 @@
       "durationMs": 15929,
       "gateCalls": 0,
       "deniedWrites": 0
+    },
+    {
+      "station": "strengthener",
+      "attempt": 1,
+      "failedCheck": "crap",
+      "skipped": false,
+      "costUsd": 0.2360453,
+      "turns": 18,
+      "durationMs": 63659,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    },
+    {
+      "station": "strengthener",
+      "attempt": 2,
+      "failedCheck": "crap",
+      "skipped": false,
+      "costUsd": 0.23228130000000002,
+      "turns": 16,
+      "durationMs": 52572,
+      "gateCalls": 1,
+      "deniedWrites": 0
     }
   ],
   "countFrom": 0,
-  "costUsd": 0.4614563,
-  "elapsedMs": 909810,
-  "lastFailure": null,
+  "costUsd": 0.9297829000000001,
+  "elapsedMs": 1026041,
+  "lastFailure": "FAIL crap\nPASS ruler\nPASS escape\nPASS typecheck\nPASS lint\nPASS deps\nPASS complexity\nPASS test\nPASS coverage\nFAIL crap\napps/web/src/app.tsx:7 Function 'App'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6\napps/web/src/app.tsx:13 Function 'handleSubmit'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6\napps/web/src/roster.ts:10 Function 'addPlayer'：CRAP 12.0（複雜度 3、覆蓋率 0%），門檻 6",
   "approvedHashes": {
     "e2e/home.spec.ts": "82a09af54e26519651c68e772cb84050ffc46892dcaf180de0020c3255793213",
     "e2e/roster.spec.ts": "94edf0f1a6d35499723405378ea300ce2eea3d7668594d500cae41b128c78a1a",
