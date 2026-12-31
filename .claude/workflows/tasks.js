@@ -1,10 +1,11 @@
 export const meta = {
   name: 'tasks',
-  description: '平行跑多個 harness 任務，每個任務一組、每一關一格進度',
+  description: '平行跑多個 harness 任務，每個任務一組、每個開對話的關卡一格進度',
   whenToUse: '想同時跑多個 pnpm task，並在 app 裡看到每一關的進度時。args 是任務清單：數字代表 issue 號碼，字串代表任務編號。',
 }
 
 // 這個腳本只是外殼：負責平行展開與顯示進度。
+// 每一格對應編排器的一次 --step 呼叫：最多一關開對話，後面不用開對話就通過的關卡會併在同一格裡。
 // 通過與否、可寫路徑、重試與預算上限，全部由 harness/orchestrator.ts 這支普通程式判定；
 // 這裡的 agent 只負責執行一行指令並把結果行原樣帶回來。任務的真實狀態以狀態檔為準。
 

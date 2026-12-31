@@ -27,7 +27,9 @@ import { createSessionRunner } from "./session.ts";
 // 用 --issue 時，需求從 GitHub issue 抓下來，任務編號是 issue-<號碼>。
 // 任務完成後會推送分支並開 PR；從 issue 建立的任務停止時會在 issue 上留言。加 --local 則完全不碰 GitHub。
 //
-// --step：只跑到目前這一關通過（或任務停止）就結束，最後印出一行 STEP_RESULT {...}，給外層程式決定要不要再呼叫。
+// --step：一次呼叫最多讓一關開對話。那一關通過後，後面不用開對話就通過的關卡會接著跑完，
+//   遇到下一個需要開對話的關卡（或任務停止、等待核准、完成）就結束，
+//   最後印出一行 STEP_RESULT {...}，給外層程式決定要不要再呼叫。
 // --worktree：在 .worktrees/<任務編號> 這個獨立的 git worktree 裡跑，多個任務才能同時進行。
 //   任務的 PR 合併後，用 git worktree remove .worktrees/<任務編號> 清掉。
 // 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
@@ -262,7 +264,7 @@ if (final.status === "awaiting-approval") {
   process.exit(0);
 }
 if (final.status === "running") {
-  console.log(`⏭ 任務 ${taskId} 這一關通過（${summary}），下一關：${final.pipeline[final.stationIndex] ?? ""}`);
+  console.log(`⏭ 任務 ${taskId} 暫停在下一個需要開對話的關卡（${summary}）：${final.pipeline[final.stationIndex] ?? ""}`);
   process.exit(0);
 }
 if (final.status === "done") {

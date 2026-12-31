@@ -430,7 +430,7 @@ describe("runTask", () => {
     expect(state.status).toBe("stopped");
     expect(world.failures).toEqual([{ station: "spec", attempt: 1, check: "bounds" }]);
   });
-  it("step：一關通過後就回傳，狀態仍是 running，下次從下一關接續", async () => {
+  it("step：開過對話的那一關通過後，下一關也要開對話就回傳，下次從下一關接續", async () => {
     const first = fake({});
     const paused = await runTask(TASK, CONFIG, initialState("t1", TWO), first.deps, { step: true });
 
@@ -456,5 +456,40 @@ describe("runTask", () => {
       ["writer", 1],
       ["writer", 2],
     ]);
+  });
+  it("step：後面的關卡不用開對話就通過時，同一次呼叫接著跑完", async () => {
+    const world = fake({});
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer", "cleaner"]), world.deps, { step: true });
+
+    expect(state.status).toBe("done");
+    expect(world.sessions.map(({ station }) => station)).toEqual(["writer"]);
+    expect(world.commits).toEqual(["[t1] writer 通過", "[t1] cleaner 通過（檢查已通過，未開對話）"]);
+  });
+
+  it("step：後面的關卡檢查沒過、需要開對話時，記下失敗訊息後回傳，下次直接開對話", async () => {
+    const first = fake({ checks: [PASS, { failedCheck: "complexity", detail: "太複雜" }] });
+    const paused = await runTask(TASK, CONFIG, initialState("t1", ["writer", "cleaner"]), first.deps, { step: true });
+
+    expect(paused.status).toBe("running");
+    expect(paused.stationIndex).toBe(1);
+    expect(paused.lastFailure).toContain("太複雜");
+    expect(first.sessions.map(({ station }) => station)).toEqual(["writer"]);
+    expect(first.saved.at(-1)?.lastFailure).toContain("太複雜");
+
+    const second = fake({});
+    const done = await runTask(TASK, CONFIG, paused, second.deps, { step: true });
+
+    expect(done.status).toBe("done");
+    expect(second.sessions.map(({ station }) => station)).toEqual(["cleaner"]);
+    expect(second.sessions[0]?.prompt).toContain("太複雜");
+    expect(second.checksRun).toHaveLength(1);
+  });
+
+  it("step：前面的關卡沒開對話就通過時，同一次呼叫仍會開後面那一關的對話", async () => {
+    const world = fake({});
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["cleaner", "writer"]), world.deps, { step: true });
+
+    expect(state.status).toBe("done");
+    expect(world.sessions.map(({ station }) => station)).toEqual(["writer"]);
   });
 });
