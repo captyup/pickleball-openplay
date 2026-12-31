@@ -1,0 +1,50 @@
+{
+  "id": "player-transitions",
+  "status": "done",
+  "stopReason": null,
+  "pipeline": [
+    "writer",
+    "cleaner",
+    "strengthener"
+  ],
+  "stationIndex": 3,
+  "attempts": [
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.19695390000000002,
+      "turns": 10,
+      "durationMs": 41263,
+      "gateCalls": 1,
+      "deniedWrites": 0
+    },
+    {
+      "station": "cleaner",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": true,
+      "costUsd": 0,
+      "turns": 0,
+      "durationMs": 9335,
+      "gateCalls": 0,
+      "deniedWrites": 0
+    },
+    {
+      "station": "strengthener",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": true,
+      "costUsd": 0,
+      "turns": 0,
+      "durationMs": 13805,
+      "gateCalls": 0,
+      "deniedWrites": 0
+    }
+  ],
+  "countFrom": 0,
+  "costUsd": 0.19695390000000002,
+  "elapsedMs": 64403,
+  "lastFailure": null
+}
