@@ -22,6 +22,8 @@ export interface StationConfig {
   except: string[];
   /** 這一關的工作純粹是「讓檢查通過」：檢查已經通過就不開對話。 */
   skipIfPassing: boolean;
+  /** 這一關通過後停下來等人核准，核准後才進下一關。 */
+  requiresApproval: boolean;
 }
 
 export interface PipelineConfig {
@@ -29,6 +31,8 @@ export interface PipelineConfig {
   limits: Limits;
   /** 只有編排器會寫入的路徑（狀態檔、失敗紀錄）。 */
   orchestratorOwned: string[];
+  /** 驗收測試所在的路徑。人核准後，這些檔案不能再被新增、修改或刪除。 */
+  acceptance: string[];
   /** 任務級別對應要跑的關卡。 */
   levels: Record<string, string[]>;
   stations: Record<string, StationConfig>;
@@ -52,7 +56,7 @@ export interface Attempt {
 
 export interface TaskState {
   id: string;
-  status: "running" | "done" | "stopped";
+  status: "running" | "awaiting-approval" | "done" | "stopped";
   stopReason: string | null;
   /** 這個任務要跑的關卡，建立任務時依級別決定，之後不變。 */
   pipeline: string[];
@@ -64,6 +68,8 @@ export interface TaskState {
   elapsedMs: number;
   /** 目前的失敗訊息，交給同一關的下一次對話。 */
   lastFailure: string | null;
+  /** 人核准當下驗收測試每個檔案的雜湊值；之後每一關結束都要核對。還沒核准過時為 null。 */
+  approvedHashes: Record<string, string> | null;
 }
 
 export interface SessionInput {
@@ -95,6 +101,8 @@ export interface Deps {
   readContract(file: string): string;
   /** 相對於上一個 commit 有變動的檔案（含未追蹤的），路徑相對於 repo 根目錄。 */
   changedFiles(): string[];
+  /** 目前驗收測試每個檔案的雜湊值。 */
+  hashAcceptance(): Record<string, string>;
   commit(message: string): void;
   saveState(state: TaskState): void;
   logFailure(entry: { task: string; station: string; attempt: number; check: string; detail: string }): void;
@@ -103,6 +111,8 @@ export interface Deps {
 
 /** 越界：agent 改到了可寫範圍以外的檔案。這代表 harness 有洞，立刻停止、不重試。 */
 export const BOUNDS = "bounds";
+/** 竄改：人核准之後，驗收測試被新增、修改或刪除。同樣立刻停止、不重試。 */
+export const TAMPERED = "acceptance-tampered";
 /** 對話本身沒有正常結束。 */
 export const SESSION = "session";
 
@@ -120,7 +130,21 @@ export function initialState(id: string, pipeline: string[]): TaskState {
     costUsd: 0,
     elapsedMs: 0,
     lastFailure: null,
+    approvedHashes: null,
   };
+}
+
+/** 人核准驗收測試：記下當下的雜湊值，任務回到執行中。 */
+export function approve(state: TaskState, hashes: Record<string, string>): TaskState {
+  if (state.status !== "awaiting-approval") {
+    throw new Error(`任務 ${state.id} 目前不是等待核准的狀態（${state.status}）`);
+  }
+  return { ...state, status: "running", approvedHashes: hashes };
+}
+
+function sameHashes(a: Record<string, string>, b: Record<string, string>): boolean {
+  const files = Object.keys(a);
+  return files.length === Object.keys(b).length && files.every((file) => a[file] === b[file]);
 }
 
 /** 從任務需求裡讀出級別（一行「級別：中」），回傳該級別要跑的關卡。 */
@@ -267,6 +291,8 @@ export async function runTask(
         );
       if (outside.length > 0) {
         outcome = { failedCheck: BOUNDS, detail: `改到了這一關可寫範圍以外的檔案：\n${outside.join("\n")}` };
+      } else if (state.approvedHashes !== null && !sameHashes(state.approvedHashes, deps.hashAcceptance())) {
+        outcome = { failedCheck: TAMPERED, detail: "驗收測試與核准時的內容不符" };
       } else if (session.error !== null) {
         outcome = { failedCheck: SESSION, detail: session.error };
       } else {
@@ -295,14 +321,18 @@ export async function runTask(
     };
 
     if (outcome.failedCheck === null) {
-      state = { ...state, stationIndex: state.stationIndex + 1 };
+      const awaiting = stationConfig.requiresApproval;
+      state = { ...state, stationIndex: state.stationIndex + 1, status: awaiting ? "awaiting-approval" : "running" };
       deps.saveState(state);
       deps.commit(`[${state.id}] ${station} 通過${skipped ? "（檢查已通過，未開對話）" : ""}`);
+      if (awaiting) {
+        return state;
+      }
       continue;
     }
 
     deps.logFailure({ task: state.id, station, attempt, check: outcome.failedCheck, detail: outcome.detail });
-    if (outcome.failedCheck === BOUNDS) {
+    if (outcome.failedCheck === BOUNDS || outcome.failedCheck === TAMPERED) {
       return finish("stopped", outcome.detail);
     }
     deps.saveState(state);

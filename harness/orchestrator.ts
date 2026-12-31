@@ -1,18 +1,20 @@
 import { execFile, execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { readJson, ROOT } from "./lib.ts";
-import { initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
+import { approve, initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
 import type { Deps, PipelineConfig, TaskState } from "./pipeline.ts";
 import { createSessionRunner } from "./session.ts";
 
 // 編排器的入口：一支普通程式，不是 LLM。
-// 用法：node harness/orchestrator.ts <任務編號> [--resume]
+// 用法：node harness/orchestrator.ts <任務編號> [--resume | --approve]
 //
 // 任務需求寫在 harness/tasks/<任務編號>/task.md，裡面要有一行「級別：小」或「級別：中」。
 // 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
 // 任務停止（status 為 stopped）後要加 --resume 才會繼續，重試次數重新起算。
+// 規格員通過後任務會停在等待核准；人審過驗收測試後加 --approve 繼續，驗收測試從此不能再改。
 
 const execFileAsync = promisify(execFile);
 
@@ -38,9 +40,19 @@ async function runChecks(checks: string[]): ReturnType<Deps["runChecks"]> {
   }
 }
 
+function hashAcceptance(patterns: string[]): Record<string, string> {
+  const files = patterns
+    .flatMap((pattern) => globSync(pattern, { cwd: ROOT }))
+    .filter((file) => statSync(path.join(ROOT, file)).isFile())
+    .sort();
+  return Object.fromEntries(
+    files.map((file) => [file, createHash("sha256").update(readFileSync(path.join(ROOT, file))).digest("hex")]),
+  );
+}
+
 const [taskId, ...flags] = process.argv.slice(2);
 if (taskId === undefined || !/^[\w-]+$/.test(taskId)) {
-  console.error("用法：node harness/orchestrator.ts <任務編號> [--resume]");
+  console.error("用法：node harness/orchestrator.ts <任務編號> [--resume | --approve]");
   process.exit(2);
 }
 
@@ -76,6 +88,15 @@ if (state.status === "stopped") {
   }
   state = { ...state, countFrom: state.attempts.length };
 }
+if (state.status === "awaiting-approval") {
+  const files = Object.keys(hashAcceptance(config.acceptance));
+  if (!flags.includes("--approve")) {
+    console.error(`任務 ${taskId} 正在等待核准。請審過下列驗收測試，確認後加上 --approve：\n${files.join("\n")}`);
+    process.exit(2);
+  }
+  state = approve(state, hashAcceptance(config.acceptance));
+  console.log(`已核准 ${String(files.length)} 個驗收測試檔，之後各關不能再更動它們。`);
+}
 
 // 開工前工作目錄必須是乾淨的（任務自己的目錄與失敗紀錄除外），否則分不清哪些改動是 agent 做的。
 const dirty = changedFiles().filter((file) => !isWritable(file, config.orchestratorOwned));
@@ -108,6 +129,7 @@ const deps: Deps = {
   },
   readContract: (file) => readFileSync(path.join(ROOT, file), "utf8"),
   changedFiles,
+  hashAcceptance: () => hashAcceptance(config.acceptance),
   commit: (message) => {
     git("add", "-A");
     git("commit", "-q", "-m", message);
@@ -131,6 +153,11 @@ const task = {
 const final = await runTask(task, config, state, deps);
 
 const summary = `${String(final.attempts.length)} 次嘗試、${final.costUsd.toFixed(2)} 美元、${String(Math.round(final.elapsedMs / 60_000))} 分鐘`;
+if (final.status === "awaiting-approval") {
+  const files = Object.keys(hashAcceptance(config.acceptance));
+  console.log(`⏸ 任務 ${taskId} 等待核准（${summary}）。請審過下列驗收測試，確認後執行 pnpm task ${taskId} --approve：\n${files.join("\n")}`);
+  process.exit(0);
+}
 if (final.status === "done") {
   deps.commit(`[${taskId}] 任務完成`);
   console.log(`✔ 任務 ${taskId} 完成（${summary}）。分支：${branch}`);

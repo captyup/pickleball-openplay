@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrompt, initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
+import { approve, buildPrompt, initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
 import type { CheckOutcome, Deps, PipelineConfig, SessionInput, SessionOutcome, TaskState } from "./pipeline.ts";
 
 const SRC = ["packages/*/src/**"];
@@ -17,16 +17,40 @@ const CONFIG: PipelineConfig = {
     sessionMinutes: 15,
   },
   orchestratorOwned: ["harness/tasks/**", "harness/failures/**"],
+  acceptance: ["packages/*/acceptance/**"],
   levels: { 小: ["writer", "cleaner"], 中: ["writer", "cleaner", "strengthener"] },
   stations: {
-    writer: { contract: "writer.md", checks: ["lint", "test"], writable: SRC, except: [], skipIfPassing: false },
-    cleaner: { contract: "cleaner.md", checks: ["complexity", "test"], writable: SRC, except: TESTS, skipIfPassing: true },
+    spec: {
+      contract: "spec.md",
+      checks: ["acceptance-red"],
+      writable: ["packages/*/acceptance/**"],
+      except: [],
+      skipIfPassing: false,
+      requiresApproval: true,
+    },
+    writer: {
+      contract: "writer.md",
+      checks: ["lint", "test"],
+      writable: SRC,
+      except: [],
+      skipIfPassing: false,
+      requiresApproval: false,
+    },
+    cleaner: {
+      contract: "cleaner.md",
+      checks: ["complexity", "test"],
+      writable: SRC,
+      except: TESTS,
+      skipIfPassing: true,
+      requiresApproval: false,
+    },
     strengthener: {
       contract: "strengthener.md",
       checks: ["lint", "test", "mutation"],
       writable: SRC,
       except: [],
       skipIfPassing: false,
+      requiresApproval: false,
     },
   },
 };
@@ -35,6 +59,8 @@ const CONFIG: PipelineConfig = {
 const TWO = ["writer", "strengthener"];
 
 const TASK = { requirement: "把 4 人分成兩隊", projectRules: "專案規則" };
+const HASHES = { "packages/core/acceptance/draw.test.ts": "aaa" };
+const SPEC_CHANGED = ["packages/core/acceptance/draw.test.ts", "harness/tasks/t1/state.json"];
 const PASS: CheckOutcome = { failedCheck: null, detail: "" };
 const OK: SessionOutcome = { costUsd: 0.5, turns: 5, gateCalls: 2, deniedWrites: 0, error: null };
 
@@ -43,7 +69,13 @@ function fail(check: string): CheckOutcome {
 }
 
 /** 假的外部世界：照劇本回傳對話與檢查的結果，並記下編排器做了什麼。 */
-function fake(script: { sessions?: SessionOutcome[]; checks?: CheckOutcome[]; changed?: string[][]; msPerSession?: number }) {
+function fake(script: {
+  sessions?: SessionOutcome[];
+  checks?: CheckOutcome[];
+  changed?: string[][];
+  hashes?: Record<string, string>[];
+  msPerSession?: number;
+}) {
   const sessions: SessionInput[] = [];
   const checksRun: string[][] = [];
   const commits: string[] = [];
@@ -62,6 +94,7 @@ function fake(script: { sessions?: SessionOutcome[]; checks?: CheckOutcome[]; ch
     },
     readContract: (file) => `合約：${file}`,
     changedFiles: () => script.changed?.[sessions.length - 1] ?? ["packages/core/src/teams.ts", "harness/tasks/t1/state.json"],
+    hashAcceptance: () => script.hashes?.[sessions.length - 1] ?? HASHES,
     commit: (message) => {
       commits.push(message);
     },
@@ -333,5 +366,67 @@ describe("runTask", () => {
 
     expect(state.status).toBe("stopped");
     expect(state.stopReason).toBe("改到了這一關可寫範圍以外的檔案：\npackages/core/src/teams.test.ts");
+  });
+  it("需要核准的關卡通過後停在等待核准，不進下一關", async () => {
+    const world = fake({ changed: [SPEC_CHANGED] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["spec", "writer"]), world.deps);
+
+    expect(state.status).toBe("awaiting-approval");
+    expect(state.stationIndex).toBe(1);
+    expect(world.sessions.map(({ station }) => station)).toEqual(["spec"]);
+    expect(world.commits).toEqual(["[t1] spec 通過"]);
+    expect(world.saved.at(-1)?.status).toBe("awaiting-approval");
+  });
+
+  it("核准後記下驗收測試的雜湊值，並從下一關繼續", async () => {
+    const paused = await runTask(
+      TASK,
+      CONFIG,
+      initialState("t1", ["spec", "writer"]),
+      fake({ changed: [SPEC_CHANGED] }).deps,
+    );
+    const approved = approve(paused, HASHES);
+    expect(approved).toMatchObject({ status: "running", approvedHashes: HASHES });
+
+    const world = fake({});
+    const state = await runTask(TASK, CONFIG, approved, world.deps);
+
+    expect(state.status).toBe("done");
+    expect(world.sessions.map(({ station }) => station)).toEqual(["writer"]);
+  });
+
+  it("不是等待核准的任務不能核准", () => {
+    expect(() => approve(initialState("t1", ["writer"]), HASHES)).toThrow("任務 t1 目前不是等待核准的狀態（running）");
+  });
+
+  it.each([
+    ["被修改", { "packages/core/acceptance/draw.test.ts": "bbb" }],
+    ["被刪除", {}],
+    ["多了新檔案", { ...HASHES, "packages/core/acceptance/extra.test.ts": "ccc" }],
+  ])("核准後驗收測試%s就立刻停止：不跑檢查、不重試、不 commit", async (_name, hashes) => {
+    const world = fake({ hashes: [hashes] });
+    const approved: TaskState = { ...initialState("t1", ["writer"]), approvedHashes: HASHES };
+    const state = await runTask(TASK, CONFIG, approved, world.deps);
+
+    expect(state.status).toBe("stopped");
+    expect(state.stopReason).toBe("驗收測試與核准時的內容不符");
+    expect(world.checksRun).toEqual([]);
+    expect(world.sessions).toHaveLength(1);
+    expect(world.commits).toEqual([]);
+    expect(world.failures).toEqual([{ station: "writer", attempt: 1, check: "acceptance-tampered" }]);
+  });
+
+  it("還沒核准過的任務不核對驗收測試", async () => {
+    const world = fake({ hashes: [{ anything: "zzz" }] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["writer"]), world.deps);
+
+    expect(state.status).toBe("done");
+  });
+  it("規格員改到 acceptance 以外的檔案算越界", async () => {
+    const world = fake({ changed: [["packages/core/src/draw.ts"]] });
+    const state = await runTask(TASK, CONFIG, initialState("t1", ["spec", "writer"]), world.deps);
+
+    expect(state.status).toBe("stopped");
+    expect(world.failures).toEqual([{ station: "spec", attempt: 1, check: "bounds" }]);
   });
 });

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "./lib.ts";
 
@@ -16,6 +16,7 @@ interface Case {
 
 const SRC = "packages/core/src/__selftest__.ts";
 const TEST = "packages/core/src/__selftest__.test.ts";
+const ACCEPTANCE = "packages/core/acceptance/__selftest__.test.ts";
 const TEST_HEAD = 'import { expect, it } from "vitest";\n';
 
 // 複雜度 7 的函式：六個 if 加一。
@@ -69,6 +70,17 @@ const CASES: Case[] = [
     files: { [SRC]: "export function untested(flag: boolean): number {\n  return flag ? 1 : 2;\n}\n" },
   },
   {
+    expect: "unit",
+    only: "unit",
+    files: { [TEST]: `${TEST_HEAD}it("會失敗的測試", () => {\n  expect(1).toBe(2);\n});\n` },
+  },
+  {
+    // 驗收測試在實作前就通過，等於沒在驗證任何還沒做的東西。
+    expect: "acceptance-red",
+    only: "acceptance-red",
+    files: { [ACCEPTANCE]: `${TEST_HEAD}it("一開始就通過的驗收測試", () => {\n  expect(1).toBe(1);\n});\n` },
+  },
+  {
     // 不需要覆蓋率報告：只看複雜度。
     expect: "complexity",
     only: "complexity",
@@ -115,6 +127,7 @@ function runCase(testCase: Case): string | null {
   const paths = Object.keys(testCase.files).map((file) => path.join(ROOT, file));
   try {
     for (const [file, content] of Object.entries(testCase.files)) {
+      mkdirSync(path.dirname(path.join(ROOT, file)), { recursive: true });
       writeFileSync(path.join(ROOT, file), content, { flag: "wx" });
     }
     const run = spawnSync(process.execPath, ["harness/gate.ts", "--only", testCase.only], { cwd: ROOT, encoding: "utf8" });
