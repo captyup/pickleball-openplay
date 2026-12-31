@@ -17,6 +17,9 @@
     "packages/*/acceptance/**",
     "apps/*/acceptance/**"
   ],
+  "issueAuthors": [
+    "captyup"
+  ],
   "levels": {
     "小": [
       "writer",

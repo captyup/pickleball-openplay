@@ -3,15 +3,19 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { issueNumber, issueTaskId, prBody, prTitle, stopComment, taskFromIssue } from "./github.ts";
 import { readJson, ROOT } from "./lib.ts";
 import { approve, initialState, isWritable, parseGateOutput, parseLevel, runTask } from "./pipeline.ts";
 import type { Deps, PipelineConfig, TaskState } from "./pipeline.ts";
 import { createSessionRunner } from "./session.ts";
 
 // 編排器的入口：一支普通程式，不是 LLM。
-// 用法：node harness/orchestrator.ts <任務編號> [--resume | --approve]
+// 用法：node harness/orchestrator.ts <任務編號> [--resume | --approve] [--local]
+//       node harness/orchestrator.ts --issue <號碼> [--resume | --approve] [--local]
 //
-// 任務需求寫在 harness/tasks/<任務編號>/task.md，裡面要有一行「級別：小」或「級別：中」。
+// 任務需求寫在 harness/tasks/<任務編號>/task.md，裡面要有一行「級別：小」、「級別：中」或「級別：全」。
+// 用 --issue 時，需求從 GitHub issue 抓下來，任務編號是 issue-<號碼>。
+// 任務完成後會推送分支並開 PR；從 issue 建立的任務停止時會在 issue 上留言。加 --local 則完全不碰 GitHub。
 // 狀態存在同一個目錄的 state.json；中斷後重跑同一個指令會從狀態檔接續。
 // 任務停止（status 為 stopped）後要加 --resume 才會繼續，重試次數重新起算。
 // 規格員通過後任務會停在等待核准；人審過驗收測試後加 --approve 繼續，驗收測試從此不能再改。
@@ -50,19 +54,58 @@ function hashAcceptance(patterns: string[]): Record<string, string> {
   );
 }
 
-const [taskId, ...flags] = process.argv.slice(2);
-if (taskId === undefined || !/^[\w-]+$/.test(taskId)) {
-  console.error("用法：node harness/orchestrator.ts <任務編號> [--resume | --approve]");
+function gh(...args: string[]): string {
+  return execFileSync("gh", args, { cwd: ROOT, encoding: "utf8" });
+}
+
+function fail(message: string): never {
+  console.error(message);
   process.exit(2);
 }
 
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+const USAGE =
+  "用法：node harness/orchestrator.ts <任務編號> [--resume | --approve] [--local]\n" +
+  "      node harness/orchestrator.ts --issue <號碼> [--resume | --approve] [--local]";
+
 const config = readJson("harness/config/stations.json") as PipelineConfig;
+const argv = process.argv.slice(2);
+const issueFlag = argv.indexOf("--issue");
+const issueArg = issueFlag === -1 ? undefined : argv[issueFlag + 1];
+if (issueFlag !== -1 && (issueArg === undefined || !/^\d+$/.test(issueArg))) {
+  fail(USAGE);
+}
+const flags = argv.filter((arg, index) => arg.startsWith("--") && index !== issueFlag);
+const taskId = issueArg === undefined ? argv.find((arg) => !arg.startsWith("--")) : issueTaskId(Number(issueArg));
+if (taskId === undefined || !/^[\w-]+$/.test(taskId)) {
+  fail(USAGE);
+}
+const local = flags.includes("--local");
 const taskDir = path.join("harness/tasks", taskId);
 const taskFile = path.join(ROOT, taskDir, "task.md");
 const stateFile = path.join(ROOT, taskDir, "state.json");
+if (!existsSync(taskFile) && issueArg !== undefined) {
+  // 第一次用這個 issue 開任務：把 issue 抓下來寫成任務需求。之後以這份檔案為準，不再重抓。
+  try {
+    const raw = JSON.parse(gh("issue", "view", issueArg, "--json", "number,title,body,author")) as {
+      number: number;
+      title: string;
+      body: string;
+      author: { login: string };
+    };
+    const markdown = taskFromIssue({ ...raw, author: raw.author.login }, config.issueAuthors);
+    parseLevel(markdown, config.levels);
+    mkdirSync(path.dirname(taskFile), { recursive: true });
+    writeFileSync(taskFile, markdown);
+  } catch (cause) {
+    fail(message(cause));
+  }
+}
 if (!existsSync(taskFile)) {
-  console.error(`找不到 ${path.join(taskDir, "task.md")}。請先寫下任務需求。`);
-  process.exit(2);
+  fail(`找不到 ${path.join(taskDir, "task.md")}。請先寫下任務需求。`);
 }
 
 const requirement = readFileSync(taskFile, "utf8");
@@ -161,7 +204,27 @@ if (final.status === "awaiting-approval") {
 if (final.status === "done") {
   deps.commit(`[${taskId}] 任務完成`);
   console.log(`✔ 任務 ${taskId} 完成（${summary}）。分支：${branch}`);
+  if (!local) {
+    // 合併永遠由人決定；編排器只開 PR。
+    try {
+      git("push", "-q", "-u", "origin", branch);
+      const url = gh("pr", "create", "--base", "main", "--head", branch, "--title", prTitle(requirement, taskId), "--body", prBody(final));
+      console.log(`  已開 PR：${url.trim()}`);
+    } catch (cause) {
+      console.error(`  任務已完成，但推送或開 PR 失敗，請手動處理：\n${message(cause)}`);
+      process.exit(1);
+    }
+  }
   process.exit(0);
 }
 console.log(`✖ 任務 ${taskId} 停止（${summary}）：${final.stopReason ?? ""}`);
+const issue = issueNumber(taskId);
+if (!local && issue !== null) {
+  try {
+    gh("issue", "comment", String(issue), "--body", stopComment(final));
+    console.log(`  已在 issue #${String(issue)} 留言。`);
+  } catch (cause) {
+    console.error(`  在 issue 留言失敗：\n${message(cause)}`);
+  }
+}
 process.exit(1);
