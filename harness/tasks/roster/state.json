@@ -1,6 +1,6 @@
 {
   "id": "roster",
-  "status": "awaiting-approval",
+  "status": "running",
   "stopReason": null,
   "pipeline": [
     "spec",
@@ -9,7 +9,7 @@
     "strengthener",
     "qa"
   ],
-  "stationIndex": 1,
+  "stationIndex": 2,
   "attempts": [
     {
       "station": "spec",
@@ -21,12 +21,27 @@
       "durationMs": 558857,
       "gateCalls": 1,
       "deniedWrites": 0
+    },
+    {
+      "station": "writer",
+      "attempt": 1,
+      "failedCheck": null,
+      "skipped": false,
+      "costUsd": 0.2314289,
+      "turns": 19,
+      "durationMs": 335024,
+      "gateCalls": 2,
+      "deniedWrites": 0
     }
   ],
   "countFrom": 0,
-  "costUsd": 0.2300274,
-  "elapsedMs": 558857,
+  "costUsd": 0.4614563,
+  "elapsedMs": 893881,
   "lastFailure": null,
-  "approvedHashes": null,
+  "approvedHashes": {
+    "e2e/home.spec.ts": "82a09af54e26519651c68e772cb84050ffc46892dcaf180de0020c3255793213",
+    "e2e/roster.spec.ts": "94edf0f1a6d35499723405378ea300ce2eea3d7668594d500cae41b128c78a1a",
+    "packages/core/acceptance/waiting-list.test.ts": "40a2c28064976aeb0a862bf988d1f1a96caad4dddb20187a9ff762f4e60969c3"
+  },
   "evidence": []
 }
